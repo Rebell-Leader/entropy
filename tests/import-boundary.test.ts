@@ -111,6 +111,25 @@ function normalizePath(baseFile: string, spec: string): string {
   return parts.join('/');
 }
 
+function isWorkerFile(path: string): boolean {
+  return path.replace(/\\/g, '/').endsWith('.worker.ts');
+}
+
+function compileImportViolations(entries: [string, string][]): string[] {
+  const errors: string[] = [];
+  for (const [file, source] of entries) {
+    if (isWorkerFile(file)) continue;
+    for (const spec of importSpecifiers(source)) {
+      if (!spec.startsWith('.')) continue;
+      const target = normalizePath(file, spec).replace(/\\/g, '/');
+      if (/(?:^|\/)src\/hosts\/compile(?:\.ts)?$/.test(target)) {
+        errors.push(`${file}: may not import compile.ts (only *.worker.ts)`);
+      }
+    }
+  }
+  return errors;
+}
+
 describe('import boundary (docs/03 §2)', () => {
   const entries = Object.entries(sources);
 
@@ -162,5 +181,27 @@ describe('import boundary (docs/03 §2)', () => {
       }
     }
     expect(errors).toEqual([]);
+  });
+
+  it('compile.ts exists and is imported only from *.worker.ts files (X4)', () => {
+    const compileEntries = entries.filter(([file]) =>
+      file.replace(/\\/g, '/').endsWith('src/hosts/compile.ts'),
+    );
+    expect(compileEntries).toHaveLength(1);
+    expect(compileImportViolations(entries)).toEqual([]);
+  });
+
+  it('compile import guard rejects a non-worker import and allows a worker import', () => {
+    const synthetic: [string, string][] = [
+      ['../src/hosts/compile.ts', 'export function compileController(source: string) { return source; }'],
+      ['../src/search/evil.ts', "import { compileController } from '../hosts/compile';"],
+      [
+        '../src/hosts/NodeRolloutHost.worker.ts',
+        "import { compileController } from './compile';",
+      ],
+    ];
+    expect(compileImportViolations(synthetic)).toEqual([
+      '../src/search/evil.ts: may not import compile.ts (only *.worker.ts)',
+    ]);
   });
 });
