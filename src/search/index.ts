@@ -1,3 +1,5 @@
 export { rollout, runRollout } from './rollout';
 export type { RolloutRun } from './rollout';
 export { compareRollouts, rankRollouts } from './rank';
+export { BANNED_WORDS, MAX_SOURCE_LENGTH, staticCheck } from './static-check';
+export type { StaticCheckResult } from './static-check';
