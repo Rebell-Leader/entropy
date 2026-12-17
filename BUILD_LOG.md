@@ -94,3 +94,10 @@
 - Tests first: new `tests/bad-fixtures.test.ts` (5 tests): files exist/length, exactly one `decide(obs)` and one function, X3 clean for `throws`/`hangs`/`nondeterministic`/`bad_output`, banned word present in `banned_word` (`fetch`), and shape checks for each rejection rule. 236 tests total.
 - Spec gaps noted: `nondeterministic.js` cannot use `Math.random`/`Date`/`crypto` because X3 bans those words; implemented as stateful function-property counter, which relies on the X6 double rollout sharing the compiled decide (or on a host that compiles once per candidate). Actual rejection of all five fixtures is exercised by `NodeRolloutHost` in WP3 step 4.
 - Failed: nothing failed; `npm run check` green on first run (typecheck + 236 tests).
+
+## 2026-12-17 22:33 CET · obi · WP2 step 4
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Built: `experiments/calibrate.ts` for `npm run calibrate`. Starts every run from `buildSplitRiverWarmStart(1)` (prints warm exports=51, minBattery=800, hash `4be035a1`), runs 1,200 ticks and prints exports in two 600-tick windows, run minimum battery and per-lane trip deltas. Experiments: `undisturbed`, `central closed 600` (`close_crossing` on `bridge_central` for 600 ticks), `backup always on` (wraps controller result to force `backup.enabled=true, minBatteryPct=0`), `+6 haulers` (`add_units` count 6). Each runs under `default` and `congestion` mirrored TS decide bodies (controller source is not compiled outside workers until WP3); also prints an extra `backup_guard` undisturbed row for target 4.
+- Current table (starter numbers): undisturbed default/congestion 15+15 exports, minBattery 800; central closed default 14+14, congestion 14+14 (bk=6); backup always on default 15+12 minBattery 0, congestion 15+15 minBattery 800 (power order/buffer effects); +6 haulers 15+15 both; backup_guard 15+15 minBattery 342. Starter numbers do not yet meet targets 2/3/5; tuning is step 5.
+- Failed: nothing failed; `npm run calibrate` prints the table and `npm run check` green (typecheck + 236 tests).
