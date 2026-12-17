@@ -9,7 +9,9 @@ export {
   stepDispatch,
   stepMovement,
   stepTransfers,
+  stepStats,
 } from './tick';
 export { observe, stepController, policyController, settingsFromResult } from './controller';
+export { applyCommand } from './commands';
 export { findRoute } from './router';
 export { normalizeSeed, xorshift32 } from './rng';

@@ -15,6 +15,7 @@ export interface WorldState {
   effects: Effect[];
   pending: PendingCommand[];
   seenCommandIds: string[];
+  lastPlayerCommandTick: number;
   controllerId: string;
   settings: Settings;
   controllerFaults: number;

@@ -40,6 +40,7 @@ export function createWorld(scenario: Scenario, seed: number): WorldState {
     effects: [],
     pending: [],
     seenCommandIds: [],
+    lastPlayerCommandTick: -1,
     controllerId: 'default',
     settings: defaultSettings(scenario),
     controllerFaults: 0,

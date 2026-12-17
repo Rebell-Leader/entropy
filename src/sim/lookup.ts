@@ -34,6 +34,26 @@ export function findLaneDef(scenario: Scenario, id: string): Scenario['lanes'][n
   return undefined;
 }
 
+export function findLaneIndex(scenario: Scenario, id: string): number {
+  for (let i = 0; i < scenario.lanes.length; i++) {
+    if (scenario.lanes[i]!.id === id) return i;
+  }
+  return -1;
+}
+
+/** Units at a node whose next path edge belongs to the crossing. */
+export function crossingQueue(state: WorldState, crossingEdges: string[]): number {
+  let queue = 0;
+  for (let i = 0; i < state.units.length; i++) {
+    const unit = state.units[i]!;
+    const job = unit.job;
+    if (job === null || job.path.length === 0) continue;
+    if (unit.at.kind !== 'node') continue;
+    if (crossingEdges.indexOf(job.path[0]!) >= 0) queue += 1;
+  }
+  return queue;
+}
+
 export function unitsOnLane(state: WorldState, laneId: string): number {
   let count = 0;
   for (let i = 0; i < state.units.length; i++) {

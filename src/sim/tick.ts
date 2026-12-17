@@ -15,17 +15,19 @@ import { findRoute, isEdgeOpen, type Route } from './router';
 import { stepController } from './controller';
 import {
   batteryPercent,
+  crossingQueue,
   findBufferIndex,
   findEdgeIndex,
   findLaneDef,
+  findLaneIndex,
   findMachineIndex,
   isDaylight,
   unitsOnLane,
 } from './lookup';
 
 /**
- * Tick steps 1–8 of docs/04 §4 (WP1 steps 4–6). One exported function per
- * tick step. Step 9 (stats) arrives in a later WP1 step.
+ * Tick steps 1–9 of docs/04 §4 (WP1 steps 4–7). One exported function per
+ * tick step.
  */
 export function tick(
   scenario: Scenario,
@@ -43,6 +45,7 @@ export function tick(
   stepDispatch(scenario, state);
   stepMovement(scenario, state, crossingChanged);
   stepTransfers(scenario, state);
+  stepStats(scenario, state);
   state.tick += 1;
 }
 
@@ -176,6 +179,7 @@ export function stepPower(scenario: Scenario, state: WorldState): boolean[] {
     supply -= fromSupply;
     const fromBattery = cost - fromSupply;
     state.battery -= fromBattery;
+    state.stats.energyUsed += cost;
     powered[index] = true;
   }
 
@@ -597,6 +601,56 @@ function completeService(scenario: Scenario, state: WorldState, unit: UnitState,
     unit.cargo = null;
     unit.job = null;
     unit.wait = 0;
+    const laneIdx = findLaneIndex(scenario, job.lane);
+    if (laneIdx >= 0) state.stats.laneTrips[laneIdx] = state.stats.laneTrips[laneIdx]! + 1;
+  }
+}
+
+/** Tick step 9: update windows, minima, status counters and queue peaks. */
+export function stepStats(scenario: Scenario, state: WorldState): void {
+  const windowIndex = Math.floor(state.tick / 100);
+  while (state.stats.exportsByWindow.length <= windowIndex) {
+    state.stats.exportsByWindow.push(0);
+  }
+  let recordedExports = 0;
+  for (let i = 0; i < state.stats.exportsByWindow.length; i++) {
+    recordedExports += state.stats.exportsByWindow[i]!;
+  }
+  const newExports = state.exports - recordedExports;
+  if (newExports > 0) {
+    state.stats.exportsByWindow[windowIndex] =
+      state.stats.exportsByWindow[windowIndex]! + newExports;
+  }
+
+  if (state.battery < state.stats.minBattery) state.stats.minBattery = state.battery;
+
+  let stalled = 0;
+  for (let i = 0; i < state.units.length; i++) {
+    const unit = state.units[i]!;
+    if (unit.wait > 0) stalled += 1;
+    if (unit.job !== null) {
+      const laneIdx = findLaneIndex(scenario, unit.job.lane);
+      if (laneIdx >= 0) {
+        state.stats.laneTripTicks[laneIdx] = state.stats.laneTripTicks[laneIdx]! + 1;
+      }
+    }
+  }
+  state.stats.stalledUnitTicks += stalled;
+
+  for (let i = 0; i < scenario.machines.length; i++) {
+    const status = state.machines[i]!.status;
+    const counts = state.stats.machineTicks[i]!;
+    if (status === 'running') counts.running += 1;
+    else if (status === 'starved') counts.starved += 1;
+    else if (status === 'blocked') counts.blocked += 1;
+    else if (status === 'unpowered') counts.unpowered += 1;
+  }
+
+  for (let c = 0; c < scenario.crossings.length; c++) {
+    const queue = crossingQueue(state, scenario.crossings[c]!.edges);
+    if (queue > state.stats.crossingPeakQueue[c]!) {
+      state.stats.crossingPeakQueue[c] = queue;
+    }
   }
 }
 

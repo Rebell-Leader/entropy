@@ -13,6 +13,7 @@ import { defaultSettings } from './world';
 import { findRoute } from './router';
 import {
   batteryPercent,
+  crossingQueue,
   daylightInfo,
   findBufferIndex,
   findMachineIndex,
@@ -228,18 +229,6 @@ function idleUnitCount(state: WorldState): number {
   return idle;
 }
 
-function crossingQueue(state: WorldState, crossingEdges: string[]): number {
-  let queue = 0;
-  for (let i = 0; i < state.units.length; i++) {
-    const unit = state.units[i]!;
-    const job = unit.job;
-    if (job === null || job.path.length === 0) continue;
-    if (unit.at.kind !== 'node') continue;
-    if (containsEdge(crossingEdges, job.path[0]!)) queue += 1;
-  }
-  return queue;
-}
-
 function reopensInTicks(state: WorldState, crossingId: string): number {
   let soonest = 0;
   for (let i = 0; i < state.effects.length; i++) {
@@ -372,13 +361,6 @@ function applyRuleSet(settings: Settings, set: Partial<Settings>): void {
   if (set.backup !== undefined) settings.backup = { ...set.backup };
   if (set.routing !== undefined) settings.routing = set.routing;
   if (set.avoid !== undefined) settings.avoid = set.avoid.slice();
-}
-
-function containsEdge(edges: string[], edgeId: string): boolean {
-  for (let i = 0; i < edges.length; i++) {
-    if (edges[i] === edgeId) return true;
-  }
-  return false;
 }
 
 function deepFreeze<T>(value: T): T {
