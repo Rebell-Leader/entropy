@@ -211,14 +211,16 @@ describe('I6: same scenario and command log give the same hash at every checkpoi
   });
 });
 
-describe('tick (no-op skeleton for WP1 step 3)', () => {
-  it('advances the clock by one per call and touches nothing else', () => {
+describe('tick (WP1 step 4: steps 1, 3, 4, 5 wired)', () => {
+  it('advances the clock by one and starts the mine on the first tick', () => {
     const state = createWorld(tinyScenario, 8);
     const before = hash(state);
-    const snapshot = fork(state);
     tick(tinyScenario, state, physics, noopDecide);
     expect(state.tick).toBe(1);
-    expect({ ...state, tick: 0 }).toEqual(snapshot);
+    expect(state.machines[0]!.cycle).toBe(0);
+    expect(state.machines[0]!.status).toBe('running');
+    expect(state.machines[1]!.status).toBe('starved');
+    expect(state.machines[2]!.status).toBe('starved');
     expect(hash(state)).not.toBe(before);
   });
 });
