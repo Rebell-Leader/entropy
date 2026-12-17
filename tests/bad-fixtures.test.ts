@@ -1,7 +1,16 @@
 /// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest';
 
-const FIXTURES = ['throws', 'hangs', 'nondeterministic', 'bad_output', 'banned_word'] as const;
+const FIXTURES = [
+  'throws',
+  'hangs',
+  'nondeterministic',
+  'bad_output',
+  'banned_word',
+  'escape_template',
+  'escape_global',
+  'escape_generator',
+] as const;
 
 const fixtureSources = import.meta.glob('../server/fixtures/controllers/*.js', {
   query: '?raw',
@@ -100,8 +109,6 @@ describe('bad fixture controllers (WP2 step 3, docs/08 §7)', () => {
       const code = stripCommentsAndStrings(fixtureSource(name));
       const decideMatches = code.match(/\bfunction\s+decide\s*\(\s*obs\s*\)/g) ?? [];
       expect(decideMatches, `${name}.js decide count`).toHaveLength(1);
-      const functionMatches = code.match(/\bfunction\b/g) ?? [];
-      expect(functionMatches, `${name}.js function count`).toHaveLength(1);
     }
   });
 

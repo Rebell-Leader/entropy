@@ -83,6 +83,47 @@ describe('NodeRolloutHost (WP3 step 4, rules X5–X8)', () => {
     host.dispose();
   });
 
+  it('rejects escape_template.js with the template-literal reason (X3)', async () => {
+    const host = new NodeRolloutHost(splitRiverScenario);
+    const outcome = await host.evaluate({
+      snapshot: warm,
+      controller: codeController('escape_template'),
+      horizon: 1200,
+    });
+    expect(outcome).toEqual({ ok: false, reason: 'banned: template literal' });
+    host.dispose();
+  });
+
+  it('shadows process and navigator so escape_global.js passes with zero faults (X4)', async () => {
+    const host = new NodeRolloutHost(splitRiverScenario);
+    const outcome = await host.evaluate({
+      snapshot: warm,
+      controller: codeController('escape_global'),
+      horizon: 1200,
+    });
+    expect(outcome.ok).toBe(true);
+    if (outcome.ok) {
+      expect(outcome.faults).toBe(0);
+      expect(outcome.summary.exports).toBeGreaterThan(0);
+    }
+    host.dispose();
+  });
+
+  it('disables generator constructors so escape_generator.js cannot build code from a string (X4)', async () => {
+    const host = new NodeRolloutHost(splitRiverScenario);
+    const outcome = await host.evaluate({
+      snapshot: warm,
+      controller: codeController('escape_generator'),
+      horizon: 1200,
+    });
+    expect(outcome.ok).toBe(true);
+    if (outcome.ok) {
+      expect(outcome.faults).toBe(0);
+      expect(outcome.summary.exports).toBeGreaterThan(0);
+    }
+    host.dispose();
+  });
+
   it('times out hangs.js within 3.5 s and the host still works afterwards (X7)', async () => {
     const host = new NodeRolloutHost(splitRiverScenario);
     const start = performance.now();

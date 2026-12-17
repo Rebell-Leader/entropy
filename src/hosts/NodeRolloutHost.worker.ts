@@ -43,7 +43,7 @@ function evaluateRequest(req: WorkerRequest): WorkerResponse {
   if (parsed.data.kind === 'code') {
     const check = staticCheck(parsed.data.code);
     if (!check.ok) {
-      return { ok: false, reason: `static check: ${check.reason}` };
+      return { ok: false, reason: check.reason };
     }
     try {
       decide = compileController(parsed.data.code);

@@ -5,7 +5,7 @@ import type { Decide } from '../contracts';
  * Importable only from `*.worker.ts` files (enforced by tests/import-boundary).
  */
 
-const SHADOW_NAMES = [
+const FIXED_SHADOW_NAMES = [
   'Function',
   'constructor',
   'prototype',
@@ -29,6 +29,94 @@ const SHADOW_NAMES = [
   'Math',
 ];
 
+const GLOBAL_ALLOWLIST = new Set([
+  'Object',
+  'Array',
+  'Number',
+  'String',
+  'Boolean',
+  'JSON',
+  'Math',
+  'isFinite',
+  'isNaN',
+  'parseInt',
+  'parseFloat',
+  'undefined',
+  'NaN',
+  'Infinity',
+]);
+
+const RESERVED_PARAMETER_NAMES = new Set([
+  'arguments',
+  'await',
+  'break',
+  'case',
+  'catch',
+  'class',
+  'const',
+  'continue',
+  'debugger',
+  'default',
+  'delete',
+  'do',
+  'else',
+  'enum',
+  'eval',
+  'export',
+  'extends',
+  'finally',
+  'for',
+  'function',
+  'if',
+  'implements',
+  'import',
+  'in',
+  'instanceof',
+  'interface',
+  'let',
+  'new',
+  'package',
+  'private',
+  'protected',
+  'public',
+  'return',
+  'static',
+  'super',
+  'switch',
+  'this',
+  'throw',
+  'try',
+  'typeof',
+  'var',
+  'void',
+  'while',
+  'with',
+  'yield',
+]);
+
+const SHADOW_NAMES = buildShadowNames();
+
+function buildShadowNames(): string[] {
+  const names = new Set<string>(FIXED_SHADOW_NAMES);
+  let target: object | null = globalThis;
+  while (target !== null) {
+    const ownNames = Object.getOwnPropertyNames(target);
+    for (let i = 0; i < ownNames.length; i++) {
+      const name = ownNames[i]!;
+      if (!isValidParameterName(name)) continue;
+      if (GLOBAL_ALLOWLIST.has(name) && FIXED_SHADOW_NAMES.indexOf(name) < 0) continue;
+      names.add(name);
+    }
+    target = Object.getPrototypeOf(target);
+  }
+  return Array.from(names);
+}
+
+function isValidParameterName(name: string): boolean {
+  if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)) return false;
+  return !RESERVED_PARAMETER_NAMES.has(name);
+}
+
 const SAFE_MATH = createSafeMath();
 
 function createSafeMath(): Record<string, unknown> {
@@ -51,17 +139,29 @@ function shadowValues(): unknown[] {
   return values;
 }
 
-let constructorDisabled = false;
+let constructorsDisabled = false;
 
-function disableFunctionPrototypeConstructor(): void {
-  if (constructorDisabled) return;
-  const proto = Function.prototype as unknown as { constructor?: unknown };
-  try {
-    proto.constructor = undefined;
-  } catch {
-    // If the property cannot be changed, the remaining shadows still apply.
+function disableConstructorPrototypes(): void {
+  if (constructorsDisabled) return;
+  const prototypes: object[] = [
+    Function.prototype,
+    Object.getPrototypeOf(function* () {}),
+    Object.getPrototypeOf(async function () {}),
+    Object.getPrototypeOf(async function* () {}),
+  ];
+  for (let i = 0; i < prototypes.length; i++) {
+    try {
+      Object.defineProperty(prototypes[i]!, 'constructor', {
+        value: undefined,
+        writable: false,
+        enumerable: false,
+        configurable: true,
+      });
+    } catch {
+      // If a prototype is frozen, the remaining shadows still apply.
+    }
   }
-  constructorDisabled = true;
+  constructorsDisabled = true;
 }
 
 /**
@@ -69,7 +169,7 @@ function disableFunctionPrototypeConstructor(): void {
  * Static check (X2/X3) and smoke tests are the caller's responsibility.
  */
 export function compileController(source: string): Decide {
-  disableFunctionPrototypeConstructor();
+  disableConstructorPrototypes();
   const body = '"use strict";' + source + ';return decide;';
   const factory = new Function(...SHADOW_NAMES, body) as (...values: unknown[]) => unknown;
   const decide = factory(...shadowValues());

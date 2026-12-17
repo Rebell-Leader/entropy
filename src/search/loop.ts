@@ -19,6 +19,7 @@ import { defaultSettings, fork, hash, observe } from '../sim';
 import { rankRollouts } from './rank';
 import { mutatePolicy, normalizePolicy } from './mutate';
 import { staticCheck } from './static-check';
+import { stripComments } from './source';
 
 const ENGINE_VERSION = '0.1.0';
 
@@ -49,13 +50,22 @@ export type SearchLogRecord =
       result: CommandResult;
     };
 
+export interface CommitInfo {
+  controllerId: string;
+  candidateId: string;
+  envelope: Envelope;
+  result: CommandResult;
+  confirm: { winner: RolloutSummary; incumbent: RolloutSummary };
+  tick: number;
+}
+
 export interface SearchLoopOptions {
   scenario: Scenario;
   simHost: SimHost;
   rolloutHost: RolloutHost;
   provider: Provider;
+  heuristic: Controller;
   incumbent?: Controller;
-  heuristic?: Controller;
   horizon?: number;
   maxGenerations?: number;
   providerCalls?: number;
@@ -71,17 +81,15 @@ export interface SearchResult {
   revision: number;
   attempts: number;
   abortedAttempts: number;
+  generations: number;
+  improvements: number;
+  noImprovementStreak: number;
   candidates: Candidate[];
   incumbent: { controller: Controller; rollout: RolloutSummary } | null;
   best: Candidate | null;
   referenceExports: number | null;
-  commit: {
-    controllerId: string;
-    candidateId: string;
-    envelope: Envelope;
-    result: CommandResult;
-    confirm: { winner: RolloutSummary; incumbent: RolloutSummary };
-  } | null;
+  commits: CommitInfo[];
+  commit: CommitInfo | null;
   commitAttempt: {
     controllerId: string;
     candidateId: string;
@@ -102,13 +110,7 @@ function isAttemptAbort(value: unknown): value is AttemptAbort {
 }
 
 export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchResult> {
-  const {
-    scenario,
-    simHost,
-    rolloutHost,
-    provider,
-    signal,
-  } = options;
+  const { scenario, simHost, rolloutHost, provider, signal } = options;
   const horizon = options.horizon ?? 2400;
   const maxGenerations = Math.max(1, options.maxGenerations ?? 3);
   const providerCalls = Math.max(1, options.providerCalls ?? 3);
@@ -170,21 +172,24 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
         return live;
       };
 
-      const incumbentController = options.incumbent ?? defaultPolicyController(scenario);
-      const incumbentOutcome = await rolloutHost.evaluate({
+      let incumbentController = options.incumbent ?? defaultPolicyController(scenario);
+      const initialIncumbent = await rolloutHost.evaluate({
         snapshot: s0,
         controller: incumbentController,
         horizon,
       });
       await ensureRevision();
-      if (!incumbentOutcome.ok) {
-        throw new Error(`incumbent rollout rejected: ${incumbentOutcome.reason}`);
+      if (!initialIncumbent.ok) {
+        throw new Error(`incumbent rollout rejected: ${initialIncumbent.reason}`);
       }
-      const incumbentRollout = incumbentOutcome.summary;
+      let incumbentRollout = initialIncumbent.summary;
 
       const referenceController = defaultPolicyController(scenario);
       let referenceExports = incumbentRollout.exports;
-      if (controllerKey(referenceController, scenario) !== controllerKey(incumbentController, scenario)) {
+      if (
+        controllerKey(referenceController, scenario) !==
+        controllerKey(incumbentController, scenario)
+      ) {
         const referenceOutcome = await rolloutHost.evaluate({
           snapshot: s0,
           controller: referenceController,
@@ -200,7 +205,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
         origin: 'incumbent',
         parentId: null,
         controller: incumbentController,
-        faults: incumbentOutcome.faults,
+        faults: initialIncumbent.faults,
         status: 'evaluated',
         invalidReason: null,
         rollout: incumbentRollout,
@@ -210,17 +215,36 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
       };
       const allCandidates: Candidate[] = [incumbentCandidate];
       const rejected: { name: string; reason: string }[] = [];
-      let bestCandidate: Candidate | null = null;
+      const commits: CommitInfo[] = [];
+      let noImprovementStreak = 0;
+      let lastBestCandidate: Candidate | null = null;
+      let lastCommittedCandidate: Candidate | null = null;
+      let lastCommitAttempt: SearchResult['commitAttempt'] = null;
+      let completedGenerations = 0;
 
       for (let generation = 1; generation <= maxGenerations; generation++) {
         await ensureRevision();
+        const generationSnapshot = fork(await simHost.snapshot());
+        completedGenerations = generation;
+
+        const incumbentGeneration = await rolloutHost.evaluate({
+          snapshot: generationSnapshot,
+          controller: incumbentController,
+          horizon,
+        });
+        await ensureRevision();
+        if (!incumbentGeneration.ok) {
+          throw new Error(`incumbent rollout rejected: ${incumbentGeneration.reason}`);
+        }
+        incumbentRollout = incumbentGeneration.summary;
+
         const briefing = buildBriefing(
           scenario,
-          s0,
+          generationSnapshot,
           horizon,
           incumbentController,
           incumbentRollout,
-          bestCandidate,
+          lastBestCandidate,
           rejected,
           referenceExports,
         );
@@ -236,7 +260,11 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
         const seenKeys = new Set<string>();
         for (let callIndex = 0; callIndex < proposeResults.length; callIndex++) {
           const result = proposeResults[callIndex]!;
-          for (let proposalIndex = 0; proposalIndex < result.proposals.length; proposalIndex++) {
+          for (
+            let proposalIndex = 0;
+            proposalIndex < result.proposals.length;
+            proposalIndex++
+          ) {
             const proposal = result.proposals[proposalIndex]!;
             const controller: Controller = { kind: 'code', code: proposal.code };
             const key = controllerKey(controller, scenario);
@@ -246,7 +274,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
               id: `g${generation}-model-${callIndex}-${proposalIndex}`,
               generation,
               origin: 'model',
-              parentId: bestCandidate?.id ?? null,
+              parentId: lastBestCandidate?.id ?? null,
               controller,
               faults: 0,
               status: 'pending',
@@ -266,20 +294,30 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
           }
         }
 
-        const policyParents: { id: string; controller: Controller & { kind: 'policy' } }[] = [];
+        const policyParents: {
+          id: string;
+          controller: Controller & { kind: 'policy' };
+        }[] = [];
         if (incumbentController.kind === 'policy') {
           policyParents.push({ id: incumbentCandidate.id, controller: incumbentController });
         }
-        if (bestCandidate !== null && bestCandidate.controller.kind === 'policy') {
-          const bestKey = controllerKey(bestCandidate.controller, scenario);
-          if (policyParents.every((parent) => controllerKey(parent.controller, scenario) !== bestKey)) {
-            policyParents.push({ id: bestCandidate.id, controller: bestCandidate.controller });
+        if (lastBestCandidate !== null && lastBestCandidate.controller.kind === 'policy') {
+          const bestKey = controllerKey(lastBestCandidate.controller, scenario);
+          if (
+            policyParents.every(
+              (parent) => controllerKey(parent.controller, scenario) !== bestKey,
+            )
+          ) {
+            policyParents.push({
+              id: lastBestCandidate.id,
+              controller: lastBestCandidate.controller,
+            });
           }
         }
         for (let i = 0; i < mutationCount && policyParents.length > 0; i++) {
           const parent = policyParents[i % policyParents.length]!;
           const seed =
-            (s0.tick * 31 +
+            (generationSnapshot.tick * 31 +
               rev0 * 17 +
               attempt * 53 +
               generation * 101 +
@@ -307,7 +345,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
           });
         }
 
-        const heuristicController = options.heuristic ?? defaultHeuristicController(scenario);
+        const heuristicController = options.heuristic;
         const heuristicKey = controllerKey(heuristicController, scenario);
         if (!seenKeys.has(heuristicKey)) {
           seenKeys.add(heuristicKey);
@@ -329,7 +367,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
 
         log({
           type: 'search.generation',
-          tick: s0.tick,
+          tick: generationSnapshot.tick,
           generation,
           candidateIds: generated.map((candidate) => candidate.id),
         });
@@ -351,7 +389,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
           toEvaluate.map(async (candidate) => {
             try {
               const outcome = await rolloutHost.evaluate({
-                snapshot: s0,
+                snapshot: generationSnapshot,
                 controller: candidate.controller,
                 horizon,
               });
@@ -366,6 +404,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
         );
         await ensureRevision();
 
+        const generationCandidates: Candidate[] = [];
         for (const entry of evaluated) {
           const candidate = entry.candidate;
           const outcome = entry.outcome;
@@ -378,141 +417,181 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
             candidate.rollout = outcome.summary;
             candidate.faults = outcome.faults;
           }
+          generationCandidates.push(candidate);
           allCandidates.push(candidate);
         }
 
-        const valid = allCandidates.filter(
-          (candidate) =>
-            candidate.origin !== 'incumbent' &&
-            candidate.rollout !== null &&
-            candidate.status === 'evaluated',
+        const valid = generationCandidates.filter(
+          (candidate) => candidate.rollout !== null && candidate.status === 'evaluated',
         );
-        if (valid.length > 0) {
-          const ranked = rankRollouts(
-            valid.map((candidate) => ({ candidate, rollout: candidate.rollout! })),
-          );
-          bestCandidate = ranked[0]!.candidate;
+        const generationBest =
+          valid.length > 0
+            ? rankRollouts(
+                valid.map((candidate) => ({ candidate, rollout: candidate.rollout! })),
+              )[0]!.candidate
+            : null;
+        lastBestCandidate = generationBest;
+        if (generationBest === null) {
+          noImprovementStreak += 1;
+          if (noImprovementStreak >= 2 || generation >= maxGenerations) break;
+          continue;
         }
-      }
 
-      if (bestCandidate === null) {
-        logCandidates(allCandidates, log);
-        return buildResult('no_improvement', null, rev0, attempt, abortedAttempts, allCandidates, incumbentController, incumbentRollout, null, null, null, referenceExports, logs);
-      }
+        const confirmSnapshot = fork(await simHost.snapshot());
+        const winnerConfirm = await rolloutHost.evaluate({
+          snapshot: confirmSnapshot,
+          controller: generationBest.controller,
+          horizon,
+        });
+        const incumbentConfirm = await rolloutHost.evaluate({
+          snapshot: confirmSnapshot,
+          controller: incumbentController,
+          horizon,
+        });
+        await ensureRevision();
+        if (!winnerConfirm.ok || !incumbentConfirm.ok) {
+          let confirmReason = 'confirm rollout rejected';
+          if (!winnerConfirm.ok) confirmReason = winnerConfirm.reason;
+          else if (!incumbentConfirm.ok) confirmReason = incumbentConfirm.reason;
+          generationBest.status = 'invalid';
+          generationBest.invalidReason = confirmReason;
+          markOtherCandidates(generationCandidates, generationBest);
+          noImprovementStreak += 1;
+          if (noImprovementStreak >= 2 || generation >= maxGenerations) break;
+          continue;
+        }
 
-      const live1 = await ensureRevision();
-      const winnerConfirm = await rolloutHost.evaluate({
-        snapshot: fork(live1),
-        controller: bestCandidate.controller,
-        horizon,
-      });
-      const incumbentConfirm = await rolloutHost.evaluate({
-        snapshot: fork(live1),
-        controller: incumbentController,
-        horizon,
-      });
-      const liveBeforeCommit = await ensureRevision();
-      if (!winnerConfirm.ok || !incumbentConfirm.ok) {
-        let confirmReason = 'confirm rollout rejected';
-        if (!winnerConfirm.ok) confirmReason = winnerConfirm.reason;
-        else if (!incumbentConfirm.ok) confirmReason = incumbentConfirm.reason;
-        bestCandidate.status = 'invalid';
-        bestCandidate.invalidReason = confirmReason;
-        logCandidates(allCandidates, log);
-        return buildResult('no_improvement', confirmReason, rev0, attempt, abortedAttempts, allCandidates, incumbentController, incumbentRollout, bestCandidate, null, null, referenceExports, logs);
-      }
+        if (winnerConfirm.summary.exports < incumbentConfirm.summary.exports + 1) {
+          generationBest.status =
+            winnerConfirm.summary.exports === incumbentConfirm.summary.exports
+              ? 'tie'
+              : 'worse';
+          markOtherCandidates(generationCandidates, generationBest);
+          noImprovementStreak += 1;
+          if (noImprovementStreak >= 2 || generation >= maxGenerations) break;
+          continue;
+        }
 
-      if (winnerConfirm.summary.exports < incumbentConfirm.summary.exports + 1) {
-        bestCandidate.status =
-          winnerConfirm.summary.exports === incumbentConfirm.summary.exports ? 'tie' : 'worse';
-        markOtherCandidates(allCandidates, bestCandidate);
-        logCandidates(allCandidates, log);
-        return buildResult('no_improvement', null, rev0, attempt, abortedAttempts, allCandidates, incumbentController, incumbentRollout, bestCandidate, null, null, referenceExports, logs);
-      }
-
-      const controllerId = `ctrl_${rev0}_${attempt}_${bestCandidate.id}`;
-      const registration = await simHost.register(controllerId, bestCandidate.controller);
-      await ensureRevision();
-      if (!registration.ok) {
-        bestCandidate.status = 'invalid';
-        bestCandidate.invalidReason = registration.reason;
-        logCandidates(allCandidates, log);
-        return buildResult('commit_rejected', registration.reason, rev0, attempt, abortedAttempts, allCandidates, incumbentController, incumbentRollout, bestCandidate, null, null, referenceExports, logs);
-      }
-      log({ type: 'controller.register', id: controllerId, controller: bestCandidate.controller });
-
-      const envelope: Envelope = {
-        id: `commit_${rev0}_${attempt}_${bestCandidate.id}`,
-        expectedRevision: rev0,
-        cmd: {
-          kind: 'set_controller',
-          controllerId,
-          candidateId: bestCandidate.id,
-        },
-      };
-      const commitResult = await simHost.command(envelope);
-      const commitAttempt = {
-        controllerId,
-        candidateId: bestCandidate.id,
-        envelope,
-        result: commitResult,
-      };
-      if (!commitResult.ok) {
-        if (commitResult.reason === 'stale_revision') bestCandidate.status = 'stale';
-        markOtherCandidates(allCandidates, bestCandidate);
-        logCandidates(allCandidates, log);
+        const controllerId = `ctrl_${rev0}_${attempt}_${generation}_${generationBest.id}`;
+        const registration = await simHost.register(controllerId, generationBest.controller);
+        await ensureRevision();
+        if (!registration.ok) {
+          generationBest.status = 'invalid';
+          generationBest.invalidReason = registration.reason;
+          markOtherCandidates(generationCandidates, generationBest);
+          logCandidates(allCandidates, log);
+          return buildResult(
+            'commit_rejected',
+            registration.reason,
+            rev0,
+            attempt,
+            abortedAttempts,
+            completedGenerations,
+            commits,
+            noImprovementStreak,
+            allCandidates,
+            incumbentController,
+            incumbentRollout,
+            lastCommittedCandidate ?? generationBest,
+            referenceExports,
+            lastCommitAttempt,
+            logs,
+          );
+        }
         log({
-          type: 'controller.commit_rejected',
-          tick: liveBeforeCommit.tick,
+          type: 'controller.register',
+          id: controllerId,
+          controller: generationBest.controller,
+        });
+
+        const envelope: Envelope = {
+          id: `commit_${rev0}_${attempt}_${generation}_${generationBest.id}`,
+          expectedRevision: rev0,
+          cmd: {
+            kind: 'set_controller',
+            controllerId,
+            candidateId: generationBest.id,
+          },
+        };
+        const commitResult = await simHost.command(envelope);
+        const commitAttempt = {
+          controllerId,
+          candidateId: generationBest.id,
           envelope,
           result: commitResult,
+        };
+        lastCommitAttempt = commitAttempt;
+        if (!commitResult.ok) {
+          if (commitResult.reason === 'stale_revision') generationBest.status = 'stale';
+          markOtherCandidates(generationCandidates, generationBest);
+          logCandidates(allCandidates, log);
+          log({
+            type: 'controller.commit_rejected',
+            tick: confirmSnapshot.tick,
+            envelope,
+            result: commitResult,
+          });
+          return buildResult(
+            commitResult.reason === 'stale_revision' ? 'stale' : 'commit_rejected',
+            commitResult.reason,
+            rev0,
+            attempt,
+            abortedAttempts,
+            completedGenerations,
+            commits,
+            noImprovementStreak,
+            allCandidates,
+            incumbentController,
+            incumbentRollout,
+            lastCommittedCandidate ?? generationBest,
+            referenceExports,
+            commitAttempt,
+            logs,
+          );
+        }
+
+        generationBest.status = 'winner';
+        markOtherCandidates(generationCandidates, generationBest);
+        incumbentController = generationBest.controller;
+        const commitInfo: CommitInfo = {
+          controllerId,
+          candidateId: generationBest.id,
+          envelope,
+          result: commitResult,
+          confirm: { winner: winnerConfirm.summary, incumbent: incumbentConfirm.summary },
+          tick: confirmSnapshot.tick,
+        };
+        commits.push(commitInfo);
+        lastCommittedCandidate = generationBest;
+        log({
+          type: 'controller.commit',
+          tick: confirmSnapshot.tick,
+          candidateId: generationBest.id,
+          controllerId,
+          forecastExports: winnerConfirm.summary.exports,
         });
-        return buildResult(
-          commitResult.reason === 'stale_revision' ? 'stale' : 'commit_rejected',
-          commitResult.reason,
-          rev0,
-          attempt,
-          abortedAttempts,
-          allCandidates,
-          incumbentController,
-          incumbentRollout,
-          bestCandidate,
-          null,
-          commitAttempt,
-          referenceExports,
-          logs,
-        );
+        incumbentRollout = winnerConfirm.summary;
+        lastBestCandidate = generationBest;
+        noImprovementStreak = 0;
+        if (generation >= maxGenerations) break;
       }
 
-      bestCandidate.status = 'winner';
-      markOtherCandidates(allCandidates, bestCandidate);
       logCandidates(allCandidates, log);
-      log({
-        type: 'controller.commit',
-        tick: liveBeforeCommit.tick,
-        candidateId: bestCandidate.id,
-        controllerId,
-        forecastExports: winnerConfirm.summary.exports,
-      });
       return buildResult(
-        'committed',
+        commits.length > 0 ? 'committed' : 'no_improvement',
         null,
         rev0,
         attempt,
         abortedAttempts,
+        completedGenerations,
+        commits,
+        noImprovementStreak,
         allCandidates,
         incumbentController,
         incumbentRollout,
-        bestCandidate,
-        {
-          controllerId,
-          candidateId: bestCandidate.id,
-          envelope,
-          result: commitResult,
-          confirm: { winner: winnerConfirm.summary, incumbent: incumbentConfirm.summary },
-        },
-        commitAttempt,
+        lastCommittedCandidate ?? lastBestCandidate,
         referenceExports,
+        lastCommitAttempt,
         logs,
       );
     } catch (error) {
@@ -547,10 +626,14 @@ function emptyResult(
     revision,
     attempts,
     abortedAttempts,
+    generations: 0,
+    improvements: 0,
+    noImprovementStreak: 0,
     candidates: [],
     incumbent: null,
     best: null,
     referenceExports: null,
+    commits: [],
     commit: null,
     commitAttempt: null,
     logs,
@@ -563,13 +646,15 @@ function buildResult(
   revision: number,
   attempts: number,
   abortedAttempts: number,
+  generations: number,
+  commits: CommitInfo[],
+  noImprovementStreak: number,
   candidates: Candidate[],
   incumbentController: Controller,
   incumbentRollout: RolloutSummary,
   best: Candidate | null,
-  commit: SearchResult['commit'],
-  commitAttempt: SearchResult['commitAttempt'],
   referenceExports: number,
+  commitAttempt: SearchResult['commitAttempt'],
   logs: SearchLogRecord[],
 ): SearchResult {
   return {
@@ -578,11 +663,15 @@ function buildResult(
     revision,
     attempts,
     abortedAttempts,
+    generations,
+    improvements: commits.length,
+    noImprovementStreak,
     candidates,
     incumbent: { controller: incumbentController, rollout: incumbentRollout },
     best,
     referenceExports,
-    commit,
+    commits,
+    commit: commits.length > 0 ? commits[commits.length - 1]! : null,
     commitAttempt,
     logs,
   };
@@ -599,7 +688,7 @@ function logCandidates(
 
 function markOtherCandidates(candidates: Candidate[], winner: Candidate): void {
   for (const candidate of candidates) {
-    if (candidate === winner || candidate.origin === 'incumbent') continue;
+    if (candidate === winner) continue;
     if (candidate.status !== 'evaluated' || candidate.rollout === null) continue;
     if (winner.rollout !== null && candidate.rollout.exports === winner.rollout.exports) {
       candidate.status = 'tie';
@@ -617,22 +706,6 @@ function defaultPolicyController(scenario: Scenario): Controller {
     rules: [],
   };
   return { kind: 'policy', policy };
-}
-
-function defaultHeuristicController(scenario: Scenario): Controller {
-  const base = defaultSettings(scenario);
-  const rules: Rule[] = [];
-  if (scenario.limits.maxRules >= 1 && scenario.limits.maxConds >= 1) {
-    rules.push({
-      note: 'baseline keeps backup off at low battery',
-      when: [{ sensor: 'battery_pct', op: '<', value: 20 }],
-      set: { backup: { enabled: false, minBatteryPct: 0 } },
-    });
-  }
-  return {
-    kind: 'policy',
-    policy: { v: 1, name: 'heuristic', base, rules },
-  };
 }
 
 function buildBriefing(
@@ -689,7 +762,7 @@ function controllerKey(controller: Controller, scenario: Scenario): string {
   if (controller.kind === 'policy') {
     return `policy:${JSON.stringify(normalizePolicy(controller.policy, scenario))}`;
   }
-  return `code:${controller.code}`;
+  return `code:${stripComments(controller.code)}`;
 }
 
 function validateController(controller: Controller, scenario: Scenario): string | null {

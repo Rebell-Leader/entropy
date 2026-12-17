@@ -129,3 +129,51 @@ Power table over 4,800 undisturbed ticks:
 | backup_guard.js | 31 | 58 | 87 | 115 | 4 |
 
 Design note: the “backup always on” row is now a policy controller (`policy:backup-always`) because real fixture code cannot be wrapped to force a setting; `default.js`, `congestion.js` and `backup_guard.js` run as real fixture sources. Targets 1–6 still hold with the table above.
+
+## 2026-12-18 00:14 CET · WP3 review A–D (obi)
+
+- A: static check rejects any backtick as `banned: template literal`; `compile.ts` builds shadow names from `globalThis` and its prototype chain (valid strict-mode parameters, minus the allowlist, plus fixed names; `Math` frozen without `random`), and disables `constructor` on Function, generator, async and async-generator prototypes via `Object.defineProperty`. New fixtures `escape_template.js`, `escape_global.js`, `escape_generator.js` exercised through `NodeRolloutHost`.
+- B: `defaultHeuristicController` removed; `heuristic` is caller-supplied. Loop commits whichever valid candidate ranks first.
+- C: `server/fixtures/proposals/` has `backup-first.js`, `south-meter.js`, `night-power.js`; `FixtureProvider` serves them in deterministic rotation; candidates deduplicate code by source text after stripping comments.
+- D: loop confirms and commits after each generation when the best candidate beats the incumbent by ≥1 export, updates the incumbent, continues from a fresh snapshot, stops after two consecutive no-improvement generations or `maxGenerations`, and logs `controller.commit` per improvement.
+- `npm run check` green: 22 files, 275 tests.
+
+New `npm run demo:headless` output:
+
+```text
+ENTROPY headless demo · Split River Works · seed 1
+snapshot: tick=2402 revision=1 hash=0c04a66a exports=42
+[tick 2401] command close_crossing bridge_central 600 ticks (accepted)
+[tick 2402] search start (provider=fixture)
+
+candidates (rollout from the search snapshot, horizon 2400):
+  incumbent-1            origin=incumbent status=evaluated forecast= 45
+  g1-model-0-0           origin=model     status=worse     forecast= 50 diagnosis=backup-first: central closure starves copper; switch to the eastern backup mine first.
+  g1-model-1-0           origin=model     status=worse     forecast= 52 diagnosis=south-meter: the south bridge becomes the only route and queues grow after a central closure.
+  g1-model-2-0           origin=model     status=worse     forecast= 53 diagnosis=night-power: a closure plus night power shortages stall assembly before the mills.
+  g1-mut-0               origin=mutation  status=worse     forecast= 45
+  g1-mut-1               origin=mutation  status=worse     forecast= 45
+  g1-heuristic           origin=heuristic status=winner    forecast= 54
+  g2-model-0-0           origin=model     status=worse     forecast= 50 diagnosis=backup-first: central closure starves copper; switch to the eastern backup mine first.
+  g2-model-1-0           origin=model     status=worse     forecast= 52 diagnosis=south-meter: the south bridge becomes the only route and queues grow after a central closure.
+  g2-model-2-0           origin=model     status=worse     forecast= 53 diagnosis=night-power: a closure plus night power shortages stall assembly before the mills.
+  g2-heuristic           origin=heuristic status=tie       forecast= 54
+
+same-snapshot baselines (horizon 2400):
+  incumbent (default policy): 45 exports
+  congestion.js heuristic:    54 exports
+  winner (heuristic code): 54 exports
+
+result: committed · improvements=1 generations=2
+commits:
+  [tick 2402] commit candidate=g1-heuristic controller=ctrl_1_1_1_g1-heuristic (expectedRevision=1)
+    confirm winner=+54 incumbent=+45
+exports before: 42 (live at closure)
+exports after (forecast, horizon 2400): +54 winner vs +45 incumbent; total 96
+```
+
+## 2026-12-18 00:15 CET · review of WP3 (reviewer)
+
+- `npm run check` green in a second environment (269 tests). `npm run demo:headless` reproduces: incumbent 45, `congestion.js` 54, committed at tick 2402.
+- Milestone "fix works headless" reached about 22 hours before its Friday 22:00 date.
+- Found: (1) template literals bypass the banned-word scan; (2) fixed shadow list leaves other globals reachable; (3) generator and async function constructors not disabled; (4) the loop's default heuristic was weakened to make a test pass; (5) fixture provider returns the heuristic itself as the model answer; (6) no early commit. All six sent through `build/STEER.md` items A–D.

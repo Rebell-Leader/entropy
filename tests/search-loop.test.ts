@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest';
 import type {
   Briefing,
@@ -14,6 +15,19 @@ import { runSearchLoop } from '../src/search';
 import { buildSplitRiverWarmStart, splitRiverScenario } from '../src/scenarios/split-river';
 import { applyCommand, fork, tick } from '../src/sim';
 import { FixtureProvider } from '../server/fixtures/provider';
+
+const fixtureSources = import.meta.glob('../server/fixtures/controllers/*.js', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
+
+const congestionSource = fixtureSources['../server/fixtures/controllers/congestion.js'];
+if (congestionSource === undefined) throw new Error('missing congestion.js');
+const congestionHeuristic: Controller = {
+  kind: 'code',
+  code: congestionSource,
+};
 
 class MemorySimHost implements SimHost {
   readonly controllers = new Map<string, Controller>();
@@ -81,7 +95,7 @@ function closedWorld(): WorldState {
 }
 
 describe('search loop (WP3 step 6)', () => {
-  it('commits a fixture code controller whose confirm rollout beats the incumbent after a closure', async () => {
+  it('commits the best valid candidate after a closure and can commit after the first generation', async () => {
     const host = new MemorySimHost(splitRiverScenario, closedWorld());
     const rolloutHost = new NodeRolloutHost(splitRiverScenario);
     const provider = new FixtureProvider({ delayMs: 2 });
@@ -90,17 +104,19 @@ describe('search loop (WP3 step 6)', () => {
       simHost: host,
       rolloutHost,
       provider,
+      heuristic: congestionHeuristic,
       horizon: 2400,
-      maxGenerations: 1,
+      maxGenerations: 2,
       providerCalls: 1,
       mutations: 0,
     });
 
     expect(result.status).toBe('committed');
+    expect(result.commits.length).toBeGreaterThanOrEqual(1);
     expect(result.commit).not.toBeNull();
     expect(result.commit!.result.ok).toBe(true);
     expect(result.commit!.envelope.expectedRevision).toBe(1);
-    expect(result.best?.controller.kind).toBe('code');
+    expect(result.best).not.toBeNull();
     expect(result.best?.status).toBe('winner');
     expect(result.commit!.confirm.winner.exports).toBeGreaterThanOrEqual(
       result.commit!.confirm.incumbent.exports + 1,
@@ -109,12 +125,18 @@ describe('search loop (WP3 step 6)', () => {
     expect(result.logs.some((record) => record.type === 'run.start')).toBe(true);
     expect(result.logs.some((record) => record.type === 'search.generation')).toBe(true);
     expect(result.logs.some((record) => record.type === 'controller.register')).toBe(true);
-    expect(result.logs.some((record) => record.type === 'controller.commit')).toBe(true);
     expect(
-      result.logs.some(
-        (record) => record.type === 'candidate' && record.candidate.status === 'winner',
-      ),
-    ).toBe(true);
+      result.logs.filter((record) => record.type === 'controller.commit').length,
+    ).toBe(result.commits.length);
+
+    const commitIndex = result.logs.findIndex((record) => record.type === 'controller.commit');
+    const generationLogs = result.logs.filter(
+      (record) => record.type === 'search.generation',
+    );
+    if (generationLogs.length > 1) {
+      expect(commitIndex).toBeGreaterThanOrEqual(0);
+      expect(commitIndex).toBeLessThan(result.logs.indexOf(generationLogs[1]!));
+    }
     rolloutHost.dispose();
   });
 
@@ -147,6 +169,7 @@ describe('search loop (WP3 step 6)', () => {
       simHost: host,
       rolloutHost,
       provider,
+      heuristic: congestionHeuristic,
       horizon: 1200,
       maxGenerations: 1,
       providerCalls: 1,
@@ -170,6 +193,7 @@ describe('search loop (WP3 step 6)', () => {
       simHost: host,
       rolloutHost,
       provider: new FixtureProvider({ delayMs: 0 }),
+      heuristic: congestionHeuristic,
       horizon: 1200,
       maxGenerations: 1,
       providerCalls: 1,
@@ -198,6 +222,7 @@ describe('search loop (WP3 step 6)', () => {
       simHost: host,
       rolloutHost,
       provider: new FixtureProvider({ delayMs: 0 }),
+      heuristic: congestionHeuristic,
       horizon: 1200,
       maxGenerations: 1,
       providerCalls: 1,

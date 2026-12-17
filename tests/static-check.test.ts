@@ -117,6 +117,17 @@ describe('staticCheck (WP3 step 2, rules X2 and X3)', () => {
     }
   });
 
+  it('rejects any backtick with reason "banned: template literal"', () => {
+    const sources = [
+      'function decide(obs) { return `${obs.tick}`; }',
+      'function decide(obs) { return {}; } /* ` */',
+      'function decide(obs) { var x = `text`; return {}; }',
+    ];
+    for (const source of sources) {
+      expect(staticCheck(source)).toEqual({ ok: false, reason: 'banned: template literal' });
+    }
+  });
+
   it('ignores banned words inside comments and strings and does not match substrings', () => {
     const source = [
       '// fetch window eval new Date()',

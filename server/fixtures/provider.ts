@@ -1,42 +1,37 @@
 import { readFileSync } from 'node:fs';
 import type { Briefing, Proposal, ProposeResult, Provider } from '../../src/contracts';
 
-const CONTROLLER_DIR = new URL('./controllers/', import.meta.url);
+const PROPOSAL_DIR = new URL('./proposals/', import.meta.url);
 
 export interface FixtureProviderOptions {
   delayMs?: number;
-  fixtures?: string[];
+  proposals?: string[];
 }
 
 /**
- * Fixture provider: serves the bundled controller fixtures after a
- * configurable delay (docs/03 §5, docs/08 §6). Under a bridge closure it
- * offers `congestion.js` first so the hand-written recovery baseline wins
- * against the default incumbent.
+ * Fixture provider: serves bundled proposal controllers after a configurable
+ * delay (docs/03 §5, docs/08 §6). Each parallel call receives the next
+ * proposal in deterministic order.
  */
 export class FixtureProvider implements Provider {
   readonly id = 'fixture';
   private readonly delayMs: number;
-  private readonly fixtures: string[];
+  private readonly proposalNames: string[];
+  private cursor = 0;
 
   constructor(options: FixtureProviderOptions = {}) {
     this.delayMs = Math.max(0, Math.floor(options.delayMs ?? 0));
-    this.fixtures = options.fixtures ?? ['default', 'congestion', 'backup_guard'];
+    this.proposalNames = options.proposals ?? ['backup-first', 'south-meter', 'night-power'];
   }
 
   async propose(briefing: Briefing, n: number, signal: AbortSignal): Promise<ProposeResult> {
+    const count = Math.max(0, Math.min(n, this.proposalNames.length));
+    const start = this.cursor;
+    this.cursor = (this.cursor + Math.max(1, count)) % this.proposalNames.length;
     await delay(this.delayMs, signal);
-    const closed = briefing.activeEffects.some((effect) => effect.kind === 'close_crossing');
-    const order = closed
-      ? [
-          ...this.fixtures.filter((name) => name === 'congestion'),
-          ...this.fixtures.filter((name) => name !== 'congestion'),
-        ]
-      : this.fixtures;
     const proposals: Proposal[] = [];
-    const count = Math.max(0, Math.min(n, order.length));
     for (let i = 0; i < count; i++) {
-      proposals.push(loadProposal(order[i]!));
+      proposals.push(loadProposal(this.proposalNames[(start + i) % this.proposalNames.length]!));
     }
     return {
       proposals,
@@ -50,7 +45,7 @@ export class FixtureProvider implements Provider {
 }
 
 function loadProposal(name: string): Proposal {
-  const code = readFileSync(new URL(`${name}.js`, CONTROLLER_DIR), 'utf8');
+  const code = readFileSync(new URL(`${name}.js`, PROPOSAL_DIR), 'utf8');
   const diagnosis = matchHeader(code, 'DIAGNOSIS') ?? `fixture ${name}`;
   const expect = matchHeader(code, 'EXPECT') ?? `fixture ${name} output`;
   return {

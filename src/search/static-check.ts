@@ -44,6 +44,9 @@ export function staticCheck(source: string): StaticCheckResult {
   if (source.length > MAX_SOURCE_LENGTH) {
     return { ok: false, reason: `source exceeds ${MAX_SOURCE_LENGTH} characters` };
   }
+  if (source.indexOf('`') >= 0) {
+    return { ok: false, reason: 'banned: template literal' };
+  }
 
   const code = stripCommentsAndStrings(source);
 

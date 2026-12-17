@@ -9,7 +9,7 @@ import type {
 import { NodeRolloutHost } from '../src/hosts';
 import { runSearchLoop } from '../src/search';
 import { buildSplitRiverWarmStart, splitRiverScenario } from '../src/scenarios/split-river';
-import { applyCommand, fork, hash, tick } from '../src/sim';
+import { applyCommand, defaultSettings, fork, hash, tick } from '../src/sim';
 import { FixtureProvider } from '../server/fixtures/provider';
 
 const HORIZON = 2400;
@@ -86,16 +86,34 @@ const congestionBaseline = await rolloutHost.evaluate({
 if (!congestionBaseline.ok) {
   throw new Error(`congestion baseline rejected: ${congestionBaseline.reason}`);
 }
+const incumbentBaseline = await rolloutHost.evaluate({
+  snapshot: fork(searchSnapshot),
+  controller: {
+    kind: 'policy',
+    policy: {
+      v: 1,
+      name: 'default',
+      base: defaultSettings(splitRiverScenario),
+      rules: [],
+    },
+  },
+  horizon: HORIZON,
+});
+if (!incumbentBaseline.ok) {
+  throw new Error(`incumbent baseline rejected: ${incumbentBaseline.reason}`);
+}
 
+const congestionSource = readFileSync(new URL('congestion.js', CONTROLLER_DIR), 'utf8');
 const result = await runSearchLoop({
   scenario: splitRiverScenario,
   simHost: host,
   rolloutHost,
   provider: new FixtureProvider({ delayMs: 5 }),
+  heuristic: { kind: 'code', code: congestionSource },
   horizon: HORIZON,
-  maxGenerations: 1,
-  providerCalls: 1,
-  mutations: 3,
+  maxGenerations: 2,
+  providerCalls: 3,
+  mutations: 2,
 });
 
 console.log('ENTROPY headless demo · Split River Works · seed 1');
@@ -122,32 +140,32 @@ for (const candidate of result.candidates) {
 console.log('');
 
 const winner = result.best;
-const incumbentExports = result.incumbent?.rollout.exports ?? 0;
 const winnerExports = winner?.rollout?.exports ?? 0;
 console.log('same-snapshot baselines (horizon 2400):');
-console.log(`  incumbent (default policy): ${incumbentExports} exports`);
+console.log(`  incumbent (default policy): ${incumbentBaseline.summary.exports} exports`);
 console.log(`  congestion.js heuristic:    ${congestionBaseline.summary.exports} exports`);
 console.log(
   `  winner (${winner?.origin ?? 'none'} ${winner?.controller.kind ?? '-'}): ${winnerExports} exports`,
 );
 console.log('');
 
-if (result.commit !== null) {
-  const commitTick = (result.logs.find((record) => record.type === 'controller.commit') as
-    | { tick: number }
-    | undefined)?.tick;
-  const winnerConfirm = result.commit.confirm.winner.exports;
-  const incumbentConfirm = result.commit.confirm.incumbent.exports;
-  console.log(
-    `[tick ${commitTick ?? searchSnapshot.tick}] commit candidate=${result.commit.candidateId} controller=${result.commit.controllerId}`,
-  );
-  console.log(`result: ${result.status} (expectedRevision=${result.commit.envelope.expectedRevision})`);
+console.log(`result: ${result.status} · improvements=${result.improvements} generations=${result.generations}`);
+if (result.commits.length > 0) {
+  console.log('commits:');
+  for (const commit of result.commits) {
+    console.log(
+      `  [tick ${commit.tick}] commit candidate=${commit.candidateId} controller=${commit.controllerId} (expectedRevision=${commit.envelope.expectedRevision})`,
+    );
+    console.log(
+      `    confirm winner=+${commit.confirm.winner.exports} incumbent=+${commit.confirm.incumbent.exports}`,
+    );
+  }
+  const finalCommit = result.commits[result.commits.length - 1]!;
   console.log(`exports before: ${exportsBeforeClosure} (live at closure)`);
   console.log(
-    `exports after (forecast, horizon 2400): +${winnerConfirm} winner vs +${incumbentConfirm} incumbent; total ${exportsBeforeClosure + winnerConfirm}`,
+    `exports after (forecast, horizon 2400): +${finalCommit.confirm.winner.exports} winner vs +${finalCommit.confirm.incumbent.exports} incumbent; total ${exportsBeforeClosure + finalCommit.confirm.winner.exports}`,
   );
 } else {
-  console.log(`result: ${result.status}${result.reason === null ? '' : ` (${result.reason})`}`);
   console.log(`exports before: ${exportsBeforeClosure}; no commit; winner forecast ${winnerExports}`);
 }
 
