@@ -1,17 +1,22 @@
 import type {
   Decide,
+  EdgeDef,
   Effect,
+  Job,
   MachineDef,
   MachineState,
   PendingCommand,
   Physics,
   Scenario,
+  UnitState,
   WorldState,
 } from '../contracts';
+import { findRoute, isEdgeOpen, type Route } from './router';
 
 /**
- * Tick steps 1, 3, 4 and 5 of docs/04 §4 (WP1 step 4). One exported function
- * per tick step. Step 2 (controller) and steps 6–9 arrive in later WP1 steps.
+ * Tick steps 1, 3, 4, 5, 6, 7 and 8 of docs/04 §4 (WP1 steps 4–5). One
+ * exported function per tick step. Step 2 (controller) and step 9 (stats)
+ * arrive in later WP1 steps.
  */
 export function tick(
   scenario: Scenario,
@@ -19,11 +24,24 @@ export function tick(
   _physics: Physics,
   _decide: Decide,
 ): void {
+  const crossingsBefore = state.crossingOpen.slice();
   stepCommands(scenario, state);
+  const crossingChanged = crossingOpenChanged(crossingsBefore, state.crossingOpen);
   const powered = stepPower(scenario, state);
   stepMachines(scenario, state, powered);
   stepBelts(scenario, state);
+  stepDispatch(scenario, state);
+  stepMovement(scenario, state, crossingChanged);
+  stepTransfers(scenario, state);
   state.tick += 1;
+}
+
+function crossingOpenChanged(before: boolean[], after: boolean[]): boolean {
+  if (before.length !== after.length) return true;
+  for (let i = 0; i < before.length; i++) {
+    if (before[i] !== after[i]) return true;
+  }
+  return false;
 }
 
 /** Tick step 1: apply due pending commands, expire effects, recompute crossings. */
@@ -359,6 +377,350 @@ export function stepBelts(scenario: Scenario, state: WorldState): void {
     outBuffer.stock -= 1;
     inBuffer.stock += 1;
   }
+}
+
+/** Tick step 6: assign idle units to eligible lanes and reserve their cargo. */
+export function stepDispatch(scenario: Scenario, state: WorldState): void {
+  const order = unitOrderById(state);
+  for (let k = 0; k < order.length; k++) {
+    const unit = state.units[order[k]!]!;
+    if (unit.job !== null) continue;
+    if (unit.cargo !== null) continue;
+    const position = unitPosition(scenario, unit);
+    if (position.node === '') continue;
+
+    let diffChoice: { laneIndex: number; qty: number; route: Route; diff: number } | null = null;
+    let scoreChoice: { laneIndex: number; qty: number; route: Route; score: number } | null = null;
+    const cargoCap = scenario.fleet.cargoCap;
+    if (cargoCap <= 0) continue;
+
+    for (let j = 0; j < scenario.lanes.length; j++) {
+      const lane = scenario.lanes[j]!;
+      const sourceIdx = findMachineIndex(scenario, lane.from);
+      const destIdx = findMachineIndex(scenario, lane.to);
+      if (sourceIdx < 0 || destIdx < 0) continue;
+      const sourceDef = scenario.machines[sourceIdx]!;
+      const destDef = scenario.machines[destIdx]!;
+      const outIdx = findBufferIndex(sourceDef.outputs, lane.item);
+      const inIdx = findBufferIndex(destDef.inputs, lane.item);
+      if (outIdx < 0 || inIdx < 0) continue;
+
+      const setting = laneSetting(state, lane.id);
+      if (setting.weight <= 0) continue;
+
+      const outBuffer = state.machines[sourceIdx]!.out[outIdx]!;
+      const inBuffer = state.machines[destIdx]!.in[inIdx]!;
+      const qty = Math.min(
+        cargoCap,
+        outBuffer.stock - outBuffer.reserved,
+        destDef.bufferCap - inBuffer.stock - inBuffer.reserved,
+      );
+      if (qty < 1) continue;
+
+      const route = findRoute(scenario, state, position.node, sourceDef.node);
+      if (route === null) continue;
+      const travel = route.cost + position.remaining;
+      const diff = setting.minUnits - unitsOnLane(state, lane.id);
+
+      if (diff > 0 && (diffChoice === null || diff > diffChoice.diff)) {
+        diffChoice = { laneIndex: j, qty, route, diff };
+      }
+      const score = (setting.weight * 100 * qty) / cargoCap - travel;
+      if (scoreChoice === null || score > scoreChoice.score) {
+        scoreChoice = { laneIndex: j, qty, route, score };
+      }
+    }
+
+    const choice = diffChoice ?? scoreChoice;
+    if (choice === null) continue;
+
+    const lane = scenario.lanes[choice.laneIndex]!;
+    const sourceIdx = findMachineIndex(scenario, lane.from)!;
+    const destIdx = findMachineIndex(scenario, lane.to)!;
+    const sourceDef = scenario.machines[sourceIdx]!;
+    const destDef = scenario.machines[destIdx]!;
+    const outIdx = findBufferIndex(sourceDef.outputs, lane.item)!;
+    const inIdx = findBufferIndex(destDef.inputs, lane.item)!;
+    state.machines[sourceIdx]!.out[outIdx]!.reserved += choice.qty;
+    state.machines[destIdx]!.in[inIdx]!.reserved += choice.qty;
+    unit.job = {
+      lane: lane.id,
+      qty: choice.qty,
+      phase: 'to_source',
+      path: choice.route.path,
+      busyUntil: 0,
+    };
+    unit.wait = 0;
+  }
+}
+
+/** Tick step 7: move units, honour edge capacity and crossings, replan and cancel. */
+export function stepMovement(
+  scenario: Scenario,
+  state: WorldState,
+  crossingChanged = false,
+): void {
+  const order = unitOrderByWait(state);
+  for (let k = 0; k < order.length; k++) {
+    const unit = state.units[order[k]!]!;
+
+    if (unit.at.kind === 'edge') {
+      const at = unit.at;
+      const eIdx = findEdgeIndex(scenario, at.edge);
+      at.t += 1;
+      unit.wait = 0;
+      if (at.t >= at.tEnd) {
+        if (eIdx >= 0) {
+          const edge = scenario.edges[eIdx]!;
+          unit.at = { kind: 'node', node: edge.to };
+          if (state.edgeLoad[eIdx]! > 0) state.edgeLoad[eIdx] = state.edgeLoad[eIdx]! - 1;
+        }
+      }
+      continue;
+    }
+
+    if (unit.job === null) {
+      unit.wait = 0;
+      continue;
+    }
+    if (unit.job.path.length === 0) {
+      unit.wait = 0;
+      continue;
+    }
+
+    if (crossingChanged) replanJobPath(scenario, state, unit);
+    if (unit.job.path.length === 0) {
+      unit.wait = 0;
+      continue;
+    }
+
+    const nextEdgeId = unit.job.path[0]!;
+    const eIdx = findEdgeIndex(scenario, nextEdgeId);
+    if (eIdx >= 0) {
+      const edge = scenario.edges[eIdx]!;
+      if (state.edgeLoad[eIdx]! < edge.capacity && isEdgeOpen(scenario, state, nextEdgeId)) {
+        unit.job.path = unit.job.path.slice(1);
+        unit.at = {
+          kind: 'edge',
+          edge: nextEdgeId,
+          t: 0,
+          tEnd: edgeDuration(state, edge, unit),
+        };
+        state.edgeLoad[eIdx] = state.edgeLoad[eIdx]! + 1;
+        unit.wait = 0;
+        continue;
+      }
+    }
+
+    unit.wait += 1;
+    if (unit.wait === 20) replanJobPath(scenario, state, unit);
+    if (unit.wait >= 100) cancelJob(scenario, state, unit);
+  }
+}
+
+/** Tick step 8: load and unload units through machine ports. */
+export function stepTransfers(scenario: Scenario, state: WorldState): void {
+  const order = unitOrderById(state);
+
+  // Finish services that are due before starting new ones on the same port.
+  for (let k = 0; k < order.length; k++) {
+    const unit = state.units[order[k]!]!;
+    const job = unit.job;
+    if (job === null) continue;
+    if (job.phase !== 'loading' && job.phase !== 'unloading') continue;
+    if (job.busyUntil > state.tick) continue;
+    completeService(scenario, state, unit, job);
+  }
+
+  for (let k = 0; k < order.length; k++) {
+    const unit = state.units[order[k]!]!;
+    const job = unit.job;
+    if (job === null) continue;
+    if (job.phase !== 'to_source' && job.phase !== 'to_dest') continue;
+    if (unit.at.kind !== 'node' || job.path.length !== 0) continue;
+
+    const lane = findLaneDef(scenario, job.lane);
+    if (lane === undefined) continue;
+    const machineId = job.phase === 'to_source' ? lane.from : lane.to;
+    const machineIdx = findMachineIndex(scenario, machineId);
+    if (machineIdx < 0) continue;
+    const machineDef = scenario.machines[machineIdx]!;
+    if (unit.at.node !== machineDef.node) continue;
+    if ((state.portBusyUntil[machineIdx] ?? 0) > state.tick) continue;
+
+    const serviceTicks = machineDef.serviceTicks;
+    const busyUntil = state.tick + serviceTicks;
+    job.phase = job.phase === 'to_source' ? 'loading' : 'unloading';
+    job.busyUntil = busyUntil;
+    state.portBusyUntil[machineIdx] = busyUntil;
+    unit.wait = 0;
+    if (serviceTicks <= 0) completeService(scenario, state, unit, job);
+  }
+}
+
+function completeService(scenario: Scenario, state: WorldState, unit: UnitState, job: Job): void {
+  const lane = findLaneDef(scenario, job.lane);
+  if (lane === undefined) return;
+
+  if (job.phase === 'loading') {
+    const sourceIdx = findMachineIndex(scenario, lane.from);
+    if (sourceIdx < 0) return;
+    const sourceDef = scenario.machines[sourceIdx]!;
+    const outIdx = findBufferIndex(sourceDef.outputs, lane.item);
+    if (outIdx < 0) return;
+    const outBuffer = state.machines[sourceIdx]!.out[outIdx]!;
+    outBuffer.stock -= job.qty;
+    outBuffer.reserved -= job.qty;
+    unit.cargo = { item: lane.item, qty: job.qty };
+    job.phase = 'to_dest';
+    job.busyUntil = 0;
+
+    const destIdx = findMachineIndex(scenario, lane.to);
+    const fromNode = unitPosition(scenario, unit).node;
+    if (destIdx >= 0 && fromNode !== '') {
+      const route = findRoute(scenario, state, fromNode, scenario.machines[destIdx]!.node);
+      job.path = route === null ? [] : route.path;
+    } else {
+      job.path = [];
+    }
+    unit.wait = 0;
+    return;
+  }
+
+  if (job.phase === 'unloading') {
+    const destIdx = findMachineIndex(scenario, lane.to);
+    if (destIdx < 0) return;
+    const destDef = scenario.machines[destIdx]!;
+    const inIdx = findBufferIndex(destDef.inputs, lane.item);
+    if (inIdx < 0) return;
+    const inBuffer = state.machines[destIdx]!.in[inIdx]!;
+    inBuffer.stock += job.qty;
+    inBuffer.reserved -= job.qty;
+    unit.cargo = null;
+    unit.job = null;
+    unit.wait = 0;
+  }
+}
+
+function replanJobPath(scenario: Scenario, state: WorldState, unit: UnitState): void {
+  const job = unit.job;
+  if (job === null) return;
+  const lane = findLaneDef(scenario, job.lane);
+  if (lane === undefined) return;
+  const machineId = job.phase === 'to_source' || job.phase === 'loading' ? lane.from : lane.to;
+  const machineIdx = findMachineIndex(scenario, machineId);
+  if (machineIdx < 0) return;
+  const target = scenario.machines[machineIdx]!.node;
+  const start = unitPosition(scenario, unit).node;
+  if (start === '') return;
+  const route = findRoute(scenario, state, start, target);
+  if (route !== null) job.path = route.path;
+}
+
+function cancelJob(scenario: Scenario, state: WorldState, unit: UnitState): void {
+  const job = unit.job;
+  if (job === null) return;
+  releaseReservations(scenario, state, job);
+  unit.job = null;
+  unit.wait = 0;
+}
+
+function releaseReservations(scenario: Scenario, state: WorldState, job: Job): void {
+  const lane = findLaneDef(scenario, job.lane);
+  if (lane === undefined) return;
+  if (job.phase === 'to_source' || job.phase === 'loading') {
+    const sourceIdx = findMachineIndex(scenario, lane.from);
+    if (sourceIdx >= 0) {
+      const sourceDef = scenario.machines[sourceIdx]!;
+      const outIdx = findBufferIndex(sourceDef.outputs, lane.item);
+      if (outIdx >= 0) state.machines[sourceIdx]!.out[outIdx]!.reserved -= job.qty;
+    }
+  }
+  const destIdx = findMachineIndex(scenario, lane.to);
+  if (destIdx >= 0) {
+    const destDef = scenario.machines[destIdx]!;
+    const inIdx = findBufferIndex(destDef.inputs, lane.item);
+    if (inIdx >= 0) state.machines[destIdx]!.in[inIdx]!.reserved -= job.qty;
+  }
+}
+
+function edgeDuration(state: WorldState, edge: EdgeDef, unit: UnitState): number {
+  let factor = 0;
+  if (unit.cargo !== null) {
+    for (let i = 0; i < state.effects.length; i++) {
+      const effect = state.effects[i]!;
+      if (
+        effect.kind === 'slow_loaded_units' &&
+        effect.untilTick > state.tick &&
+        effect.value > factor
+      ) {
+        factor = effect.value;
+      }
+    }
+  }
+  return factor > 0 ? edge.lengthTicks * factor : edge.lengthTicks;
+}
+
+function laneSetting(state: WorldState, laneId: string): { weight: number; minUnits: number } {
+  for (let i = 0; i < state.settings.lanes.length; i++) {
+    const entry = state.settings.lanes[i]!;
+    if (entry.lane === laneId) return { weight: entry.weight, minUnits: entry.minUnits };
+  }
+  return { weight: 5, minUnits: 0 };
+}
+
+function unitsOnLane(state: WorldState, laneId: string): number {
+  let count = 0;
+  for (let i = 0; i < state.units.length; i++) {
+    const job = state.units[i]!.job;
+    if (job !== null && job.lane === laneId) count += 1;
+  }
+  return count;
+}
+
+function unitPosition(scenario: Scenario, unit: UnitState): { node: string; remaining: number } {
+  if (unit.at.kind === 'node') return { node: unit.at.node, remaining: 0 };
+  const eIdx = findEdgeIndex(scenario, unit.at.edge);
+  if (eIdx < 0) return { node: '', remaining: 0 };
+  const remaining = Math.max(0, unit.at.tEnd - unit.at.t);
+  return { node: scenario.edges[eIdx]!.to, remaining };
+}
+
+function unitOrderById(state: WorldState): number[] {
+  const order: number[] = [];
+  for (let i = 0; i < state.units.length; i++) order.push(i);
+  order.sort((a, b) => {
+    const idDiff = state.units[a]!.id - state.units[b]!.id;
+    return idDiff !== 0 ? idDiff : a - b;
+  });
+  return order;
+}
+
+function unitOrderByWait(state: WorldState): number[] {
+  const order: number[] = [];
+  for (let i = 0; i < state.units.length; i++) order.push(i);
+  order.sort((a, b) => {
+    const waitDiff = state.units[b]!.wait - state.units[a]!.wait;
+    if (waitDiff !== 0) return waitDiff;
+    const idDiff = state.units[a]!.id - state.units[b]!.id;
+    return idDiff !== 0 ? idDiff : a - b;
+  });
+  return order;
+}
+
+function findLaneDef(scenario: Scenario, id: string): Scenario['lanes'][number] | undefined {
+  for (let i = 0; i < scenario.lanes.length; i++) {
+    const lane = scenario.lanes[i]!;
+    if (lane.id === id) return lane;
+  }
+  return undefined;
+}
+
+function findEdgeIndex(scenario: Scenario, id: string): number {
+  for (let i = 0; i < scenario.edges.length; i++) {
+    if (scenario.edges[i]!.id === id) return i;
+  }
+  return -1;
 }
 
 function findMachineIndex(scenario: Scenario, id: string): number {
