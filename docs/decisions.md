@@ -102,3 +102,30 @@ WP3 clarifications recorded for the next sessions:
 - X2 static check rejects any top-level statement other than the single `function decide(obs)` declaration.
 - After WP3 step 4, tests and `experiments/calibrate.ts` run the real `.js` fixture sources through the worker host; the mirrored TypeScript controller bodies are deleted so they cannot drift.
 - `demo:headless` prints, for the same snapshot: incumbent, the `congestion.js` heuristic, and the winner.
+
+## 2026-12-17 23:52 CET · WP3 step 4 (obi)
+
+`NodeRolloutHost` now exists on `worker_threads` with the X5–X8 pipeline, and `npm run calibrate` plus the fixture tests run the real `.js` sources through it. The mirrored TypeScript controller bodies are deleted.
+
+Calibration table after the change (1,200 ticks from warm start, minBattery now in percent):
+
+| experiment | controller | exp600a | exp600b | minBatt% | laneTrips |
+|---|---|---:|---:|---:|---|
+| undisturbed | default.js | 16 | 13 | 46 | cu=24 pl=28 wi=27 ge=20 mo=17 bk=0 |
+| undisturbed | congestion.js | 16 | 14 | 42 | cu=26 pl=24 wi=27 ge=19 mo=29 bk=0 |
+| central closed 600 | default.js | 11 | 7 | 46 | cu=17 pl=18 wi=18 ge=16 mo=12 bk=0 |
+| central closed 600 | congestion.js | 13 | 12 | 46 | cu=16 pl=19 wi=24 ge=16 mo=23 bk=6 |
+| backup always on | policy:backup-always | 15 | 9 | 0 | cu=19 pl=27 wi=27 ge=25 mo=17 bk=10 |
+| +6 haulers | default.js | 16 | 15 | 34 | cu=28 pl=30 wi=28 ge=29 mo=30 bk=0 |
+| +6 haulers | congestion.js | 16 | 15 | 34 | cu=28 pl=30 wi=28 ge=29 mo=30 bk=0 |
+| undisturbed | backup_guard.js | 15 | 16 | 4 | cu=20 pl=28 wi=29 ge=24 mo=19 bk=7 |
+
+Power table over 4,800 undisturbed ticks:
+
+| controller | exp1200 | exp2400 | exp3600 | exp4800 | minBatt% |
+|---|---:|---:|---:|---:|---:|
+| default.js | 29 | 56 | 83 | 109 | 43 |
+| policy:backup-always | 24 | 48 | 72 | 98 | 0 |
+| backup_guard.js | 31 | 58 | 87 | 115 | 4 |
+
+Design note: the “backup always on” row is now a policy controller (`policy:backup-always`) because real fixture code cannot be wrapped to force a setting; `default.js`, `congestion.js` and `backup_guard.js` run as real fixture sources. Targets 1–6 still hold with the table above.

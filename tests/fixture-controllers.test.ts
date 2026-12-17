@@ -1,8 +1,9 @@
 /// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest';
-import type { Decide, Obs, Physics } from '../src/contracts';
+import type { Controller, Policy, RolloutSummary } from '../src/contracts';
+import { NodeRolloutHost } from '../src/hosts';
 import { splitRiverScenario, buildSplitRiverWarmStart } from '../src/scenarios/split-river';
-import { applyCommand, createWorld, fork, tick } from '../src/sim';
+import { applyCommand, createWorld, defaultSettings, fork } from '../src/sim';
 
 const FIXTURES = ['default', 'congestion', 'backup_guard'] as const;
 
@@ -118,113 +119,133 @@ describe('good fixture controller contract (WP2 step 2, docs/08 §2 and §5)', (
   });
 });
 
-// Mirrors of the three fixture decide bodies for runtime verification before the
-// WP3 worker host exists. The source files themselves are executed by
-// NodeRolloutHost in WP3.
-const defaultDecide: Decide = () => ({});
+function codeController(name: (typeof FIXTURES)[number]): Controller {
+  return { kind: 'code', code: fixtureSource(name) };
+}
 
-const congestionDecide: Decide = (obs: Obs) => {
-  const central = obs.crossings.bridge_central;
-  const south = obs.crossings.bridge_south;
-  const centralBlocked = !central || !central.open || central.queue >= 2;
-  const southBlocked = south !== undefined && south.queue >= 4;
-  const batteryOk = obs.batteryPct > 45;
+function summaryOf(outcome: Awaited<ReturnType<NodeRolloutHost['evaluate']>>): RolloutSummary {
+  if (!outcome.ok) throw new Error(outcome.reason);
+  return outcome.summary;
+}
 
-  return {
-    lanes: [
-      { lane: 'cu', weight: centralBlocked ? 4 : 7, minUnits: centralBlocked ? 0 : 1 },
-      { lane: 'pl', weight: centralBlocked ? 10 : 6, minUnits: centralBlocked ? 2 : 0 },
-      { lane: 'wi', weight: 8, minUnits: 1 },
-      { lane: 'ge', weight: 6, minUnits: 0 },
-      { lane: 'mo', weight: 9, minUnits: 1 },
-      { lane: 'bk', weight: centralBlocked ? 8 : 0, minUnits: centralBlocked ? 1 : 0 },
-    ],
-    powerOrder: [
-      'assembly',
-      'mill',
-      'refinery',
-      'smelter',
-      'mine_copper',
-      'mine_iron',
-      'mine_backup',
-      'dock',
-    ],
-    backup: { enabled: centralBlocked && batteryOk, minBatteryPct: 55 },
-    routing: centralBlocked ? 'least_congested' : 'shortest',
-    avoid: southBlocked ? ['bridge_south'] : [],
-  };
-};
+const warm = buildSplitRiverWarmStart(1);
 
-const backupGuardDecide: Decide = (obs: Obs) => {
-  const batteryPct = obs.batteryPct;
-  const backupEnabled = batteryPct > 60;
-  return {
-    backup: { enabled: backupEnabled, minBatteryPct: 55 },
-  };
-};
-
-const physics: Physics = { aetherite: null };
-
-describe('good fixture controller behavior (WP2 step 2)', () => {
-  const cases: [string, Decide][] = [
-    ['default', defaultDecide],
-    ['congestion', congestionDecide],
-    ['backup_guard', backupGuardDecide],
-  ];
-
-  for (const [name, decide] of cases) {
-    it(`${name} runs 2,400 ticks from a fresh world with zero faults`, () => {
-      const state = createWorld(splitRiverScenario, 1);
-      for (let t = 0; t < 2400; t++) tick(splitRiverScenario, state, physics, decide);
-      expect(state.tick).toBe(2400);
-      expect(state.controllerFaults).toBe(0);
-      expect(state.exports).toBeGreaterThan(0);
-    });
-
-    it(`${name} runs 2,400 ticks from the warm start with zero faults`, () => {
-      const state = fork(buildSplitRiverWarmStart(1));
-      const exportsBefore = state.exports;
-      for (let t = 0; t < 2400; t++) tick(splitRiverScenario, state, physics, decide);
-      expect(state.tick).toBe(4800);
-      expect(state.controllerFaults).toBe(0);
-      expect(state.exports).toBeGreaterThan(exportsBefore);
-    });
-  }
-
-  it('default keeps the scenario defaults in force', () => {
-    const state = createWorld(splitRiverScenario, 1);
-    tick(splitRiverScenario, state, physics, defaultDecide);
-    expect(state.controllerFaults).toBe(0);
-    expect(state.settings).toEqual(createWorld(splitRiverScenario, 1).settings);
+describe('good fixture controller behavior through NodeRolloutHost (WP3 step 4)', () => {
+  it('each good fixture runs 2,400 ticks from a fresh world with zero faults', async () => {
+    const host = new NodeRolloutHost(splitRiverScenario);
+    for (const name of FIXTURES) {
+      const outcome = await host.evaluate({
+        snapshot: createWorld(splitRiverScenario, 1),
+        controller: codeController(name),
+        horizon: 2400,
+      });
+      expect(outcome.ok, `${name}.js`).toBe(true);
+      if (outcome.ok) {
+        expect(outcome.faults, `${name}.js faults`).toBe(0);
+        expect(outcome.summary.exports, `${name}.js exports`).toBeGreaterThan(0);
+      }
+    }
+    host.dispose();
   });
 
-  it('congestion reacts to a central bridge closure by enabling the backup mine and prioritizing plate', () => {
-    const state = createWorld(splitRiverScenario, 1);
-    const result = applyCommand(splitRiverScenario, state, {
+  it('each good fixture runs 2,400 ticks from the warm start with zero faults', async () => {
+    const host = new NodeRolloutHost(splitRiverScenario);
+    for (const name of FIXTURES) {
+      const outcome = await host.evaluate({
+        snapshot: fork(warm),
+        controller: codeController(name),
+        horizon: 2400,
+      });
+      expect(outcome.ok, `${name}.js`).toBe(true);
+      if (outcome.ok) {
+        expect(outcome.faults, `${name}.js faults`).toBe(0);
+        expect(outcome.summary.exports, `${name}.js exports`).toBeGreaterThan(0);
+      }
+    }
+    host.dispose();
+  });
+
+  it('default.js matches the scenario-default policy controller', async () => {
+    const host = new NodeRolloutHost(splitRiverScenario);
+    const policy: Policy = {
+      v: 1,
+      name: 'scenario-default',
+      base: defaultSettings(splitRiverScenario),
+      rules: [],
+    };
+    const codeOutcome = await host.evaluate({
+      snapshot: fork(warm),
+      controller: codeController('default'),
+      horizon: 1200,
+    });
+    const policyOutcome = await host.evaluate({
+      snapshot: fork(warm),
+      controller: { kind: 'policy', policy },
+      horizon: 1200,
+    });
+    expect(codeOutcome).toEqual(policyOutcome);
+    host.dispose();
+  });
+
+  it('congestion.js recovers exports on a central closure and uses the backup lane', async () => {
+    const host = new NodeRolloutHost(splitRiverScenario);
+    const closed = fork(warm);
+    const command = applyCommand(splitRiverScenario, closed, {
       id: 'close-central',
-      expectedRevision: state.revision,
+      expectedRevision: closed.revision,
       cmd: { kind: 'close_crossing', target: 'bridge_central', durationTicks: 600 },
     });
-    expect(result.ok).toBe(true);
-    for (let t = 0; t < 11; t++) tick(splitRiverScenario, state, physics, congestionDecide);
-    expect(state.crossingOpen[0]).toBe(false);
-    expect(state.controllerFaults).toBe(0);
-    const backup = state.settings.backup;
-    expect(backup.enabled).toBe(true);
-    const plate = state.settings.lanes.find((l) => l.lane === 'pl')!;
-    expect(plate.minUnits).toBeGreaterThan(0);
-    expect(state.settings.routing).toBe('least_congested');
+    expect(command.ok).toBe(true);
+
+    const defaultOutcome = await host.evaluate({
+      snapshot: fork(closed),
+      controller: codeController('default'),
+      horizon: 1200,
+    });
+    const congestionOutcome = await host.evaluate({
+      snapshot: fork(closed),
+      controller: codeController('congestion'),
+      horizon: 1200,
+    });
+    expect(defaultOutcome.ok).toBe(true);
+    expect(congestionOutcome.ok).toBe(true);
+
+    const defaultSummary = summaryOf(defaultOutcome);
+    const congestionSummary = summaryOf(congestionOutcome);
+    expect(congestionSummary.exports).toBeGreaterThan(defaultSummary.exports);
+    const backupLane = congestionSummary.lanes.find((lane) => lane.id === 'bk')!;
+    expect(backupLane.trips).toBeGreaterThan(0);
+    expect(congestionSummary.minBatteryPct).toBeGreaterThan(0);
+    host.dispose();
   });
 
-  it('backup_guard keeps the battery above zero while an always-on backup mine empties it', () => {
-    const guarded = fork(buildSplitRiverWarmStart(1));
-    for (let t = 0; t < 2400; t++) tick(splitRiverScenario, guarded, physics, backupGuardDecide);
-    expect(guarded.controllerFaults).toBe(0);
-    expect(guarded.stats.minBattery).toBeGreaterThan(0);
+  it('backup_guard.js keeps the battery above zero while an always-on policy drains it', async () => {
+    const host = new NodeRolloutHost(splitRiverScenario);
+    const guardOutcome = await host.evaluate({
+      snapshot: fork(warm),
+      controller: codeController('backup_guard'),
+      horizon: 4800,
+    });
+    const alwaysOnPolicy: Policy = {
+      v: 1,
+      name: 'backup-always',
+      base: {
+        ...defaultSettings(splitRiverScenario),
+        backup: { enabled: true, minBatteryPct: 0 },
+      },
+      rules: [],
+    };
+    const alwaysOnOutcome = await host.evaluate({
+      snapshot: fork(warm),
+      controller: { kind: 'policy', policy: alwaysOnPolicy },
+      horizon: 4800,
+    });
 
-    const alwaysOn: Decide = () => ({ backup: { enabled: true, minBatteryPct: 0 } });
-    const drained = fork(buildSplitRiverWarmStart(1));
-    for (let t = 0; t < 2400; t++) tick(splitRiverScenario, drained, physics, alwaysOn);
-    expect(drained.stats.minBattery).toBe(0);
+    const guardSummary = summaryOf(guardOutcome);
+    const alwaysOnSummary = summaryOf(alwaysOnOutcome);
+    expect(guardSummary.minBatteryPct).toBeGreaterThan(0);
+    expect(alwaysOnSummary.minBatteryPct).toBe(0);
+    expect(alwaysOnSummary.exports * 10).toBeLessThanOrEqual(guardSummary.exports * 9);
+    host.dispose();
   });
 });
