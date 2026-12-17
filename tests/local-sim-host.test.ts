@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { WorldState } from '../src/contracts';
 import { LocalSimHost } from '../src/hosts/LocalSimHost';
 import { createWorld, defaultSettings, fork, hash, tick } from '../src/sim';
+import { getScenario } from '../src/scenarios';
+import { splitRiverScenario } from '../src/scenarios/split-river';
 import { tinyScenario } from '../src/scenarios/tiny';
 
 const physics = { aetherite: null };
@@ -167,5 +169,19 @@ describe('LocalSimHost (docs/08 §4)', () => {
     await expect(
       other.start({ scenarioId: 'missing', seed: 1, snapshot: null }),
     ).rejects.toThrow();
+  });
+
+  it('resolves tiny and split-river through getScenario and starts split-river', async () => {
+    expect(getScenario('tiny')).toBe(tinyScenario);
+    expect(getScenario('split-river')).toBe(splitRiverScenario);
+    expect(getScenario('missing')).toBeNull();
+
+    const host = new LocalSimHost();
+    host.setSpeed(0);
+    await host.start({ scenarioId: 'split-river', seed: 1, snapshot: null });
+    const snap = await host.snapshot();
+    expect(snap.machines).toHaveLength(splitRiverScenario.machines.length);
+    expect(snap.units).toHaveLength(splitRiverScenario.fleet.haulers);
+    host.dispose();
   });
 });

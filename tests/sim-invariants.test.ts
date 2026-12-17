@@ -127,6 +127,17 @@ function checkI3(scenario: Scenario, state: WorldState): string[] {
   return errors;
 }
 
+function checkI10(state: WorldState): string[] {
+  const errors: string[] = [];
+  for (let i = 0; i < state.units.length; i++) {
+    const unit = state.units[i]!;
+    if (unit.cargo !== null && unit.job === null) {
+      errors.push(`unit ${unit.id} has cargo without a job`);
+    }
+  }
+  return errors;
+}
+
 function checkI5(scenario: Scenario, state: WorldState): string[] {
   const errors: string[] = [];
   const expectedOut = state.machines.map((machine) => machine.out.map(() => 0));
@@ -324,6 +335,7 @@ describe('property tests I1–I8 (docs/04 §5)', () => {
               ...checkI2(tinyScenario, state),
               ...checkI3(tinyScenario, state),
               ...checkI5(tinyScenario, state),
+              ...checkI10(state),
             ];
             if (invariantErrors.length > 0) {
               throw new Error(`invariants at tick ${state.tick}: ${invariantErrors.join('; ')}`);
@@ -346,6 +358,19 @@ describe('property tests I1–I8 (docs/04 §5)', () => {
         },
       ),
       { numRuns: 15 },
+    );
+  });
+
+  it('I10: no unit ever holds cargo without a job', async () => {
+    await fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 1_000_000 }),
+        fc.array(arbCommand, { minLength: 1, maxLength: 3 }),
+        (seed, commands) => {
+          runAndCheck(seed, commands, 420, (state) => checkI10(state));
+        },
+      ),
+      { numRuns: 20 },
     );
   });
 

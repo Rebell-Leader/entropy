@@ -441,13 +441,13 @@ describe('stepMovement (tick step 7)', () => {
     loaded.at = { kind: 'node', node: 'n_east' };
     loaded.cargo = { item: 'plate', qty: 1 };
     loaded.job = jobFor('pl', 1, 'to_dest', ['e_east_dock']);
-    empty.at = { kind: 'node', node: 'n_east' };
+    empty.at = { kind: 'node', node: 'n_west' };
     empty.cargo = null;
-    empty.job = jobFor('pl', 1, 'to_source', ['e_east_dock']);
+    empty.job = jobFor('pl', 1, 'to_source', ['e_west_east']);
 
     stepMovement(tinyScenario, state);
     expect(loaded.at).toEqual({ kind: 'edge', edge: 'e_east_dock', t: 0, tEnd: 24 });
-    expect(empty.at).toEqual({ kind: 'edge', edge: 'e_east_dock', t: 0, tEnd: 8 });
+    expect(empty.at).toEqual({ kind: 'edge', edge: 'e_west_east', t: 0, tEnd: 8 });
   });
 
   it('replans the path when wait reaches 20', () => {
@@ -490,6 +490,80 @@ describe('stepMovement (tick step 7)', () => {
     expect(unit.wait).toBe(0);
     expect(state.machines[1]!.out[0]!.reserved).toBe(0);
     expect(state.machines[2]!.in[0]!.reserved).toBe(0);
+  });
+
+  it('treats an empty path away from the target as blocked and replans when the crossing reopens', () => {
+    const allClosed: Scenario = {
+      ...replanScenario,
+      id: 'all_closed',
+      crossings: [
+        { id: 'x_ab', edges: ['e_ab'] },
+        { id: 'x_cd', edges: ['e_cd'] },
+      ],
+    };
+    const state = createWorld(allClosed, 1);
+    state.crossingOpen = [false, false];
+    const unit = state.units[0]!;
+    unit.at = { kind: 'node', node: 'n_a' };
+    unit.job = jobFor('x', 1, 'to_source', []);
+
+    stepMovement(allClosed, state);
+    expect(unit.wait).toBe(1);
+    expect(unit.job?.path).toEqual([]);
+
+    for (let i = 0; i < 19; i++) stepMovement(allClosed, state);
+    expect(unit.wait).toBe(20);
+    expect(unit.job?.path).toEqual([]);
+
+    state.crossingOpen = [true, true];
+    stepMovement(allClosed, state, true);
+    expect(unit.at.kind).toBe('edge');
+    expect(unit.wait).toBe(0);
+    expect(unit.job?.path).toEqual(['e_bd']);
+  });
+
+  it('clears the path on a failed replan instead of keeping a closed crossing', () => {
+    const allClosed: Scenario = {
+      ...replanScenario,
+      id: 'all_closed_path',
+      crossings: [
+        { id: 'x_ab', edges: ['e_ab'] },
+        { id: 'x_cd', edges: ['e_cd'] },
+      ],
+    };
+    const state = createWorld(allClosed, 1);
+    state.crossingOpen = [false, false];
+    const unit = state.units[0]!;
+    unit.at = { kind: 'node', node: 'n_a' };
+    unit.job = jobFor('x', 1, 'to_source', ['e_ac', 'e_cd']);
+
+    stepMovement(allClosed, state, true);
+    expect(unit.job?.path).toEqual([]);
+    expect(unit.wait).toBe(1);
+  });
+
+  it('never cancels a to_dest job at wait 100 and delivers once the crossing reopens', () => {
+    const state = createWorld(tinyScenario, 1);
+    state.crossingOpen = [false];
+    const unit = state.units[0]!;
+    unit.at = { kind: 'node', node: 'n_west' };
+    unit.cargo = { item: 'plate', qty: 2 };
+    unit.job = jobFor('pl', 2, 'to_dest', []);
+    state.machines[2]!.in[0]!.reserved = 2;
+
+    for (let i = 0; i < 150; i++) stepMovement(tinyScenario, state);
+    expect(unit.job).not.toBeNull();
+    expect(unit.job?.phase).toBe('to_dest');
+    expect(unit.cargo).toEqual({ item: 'plate', qty: 2 });
+    expect(unit.wait).toBe(150);
+    expect(state.machines[2]!.in[0]!.reserved).toBe(2);
+
+    state.crossingOpen = [true];
+    stepMovement(tinyScenario, state, true);
+    expect(unit.at).toEqual({ kind: 'edge', edge: 'e_west_east', t: 0, tEnd: 8 });
+    expect(unit.wait).toBe(0);
+    expect(unit.job?.path).toEqual(['e_east_dock']);
+    expect(state.machines[2]!.in[0]!.reserved).toBe(2);
   });
 });
 

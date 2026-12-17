@@ -485,38 +485,40 @@ export function stepMovement(
       unit.wait = 0;
       continue;
     }
-    if (unit.job.path.length === 0) {
+    const job = unit.job;
+    const movingPhase = job.phase === 'to_source' || job.phase === 'to_dest';
+    const targetNode = movingPhase ? jobTargetNode(scenario, job) : null;
+    if (!movingPhase || targetNode === null || unit.at.node === targetNode) {
       unit.wait = 0;
       continue;
     }
 
     if (crossingChanged) replanJobPath(scenario, state, unit);
-    if (unit.job.path.length === 0) {
-      unit.wait = 0;
-      continue;
-    }
-
-    const nextEdgeId = unit.job.path[0]!;
-    const eIdx = findEdgeIndex(scenario, nextEdgeId);
-    if (eIdx >= 0) {
-      const edge = scenario.edges[eIdx]!;
-      if (state.edgeLoad[eIdx]! < edge.capacity && isEdgeOpen(scenario, state, nextEdgeId)) {
-        unit.job.path = unit.job.path.slice(1);
-        unit.at = {
-          kind: 'edge',
-          edge: nextEdgeId,
-          t: 0,
-          tEnd: edgeDuration(state, edge, unit),
-        };
-        state.edgeLoad[eIdx] = state.edgeLoad[eIdx]! + 1;
-        unit.wait = 0;
-        continue;
+    if (job.path.length > 0) {
+      const nextEdgeId = job.path[0]!;
+      const eIdx = findEdgeIndex(scenario, nextEdgeId);
+      if (eIdx >= 0) {
+        const edge = scenario.edges[eIdx]!;
+        if (state.edgeLoad[eIdx]! < edge.capacity && isEdgeOpen(scenario, state, nextEdgeId)) {
+          job.path = job.path.slice(1);
+          unit.at = {
+            kind: 'edge',
+            edge: nextEdgeId,
+            t: 0,
+            tEnd: edgeDuration(state, edge, unit),
+          };
+          state.edgeLoad[eIdx] = state.edgeLoad[eIdx]! + 1;
+          unit.wait = 0;
+          continue;
+        }
       }
     }
 
+    // Blocked at a node away from the phase target: empty path, full edge or
+    // closed crossing (docs/04 §4 step 7).
     unit.wait += 1;
-    if (unit.wait === 20) replanJobPath(scenario, state, unit);
-    if (unit.wait >= 100) cancelJob(scenario, state, unit);
+    if (unit.wait % 20 === 0) replanJobPath(scenario, state, unit);
+    if (unit.wait >= 100 && job.phase === 'to_source') cancelJob(scenario, state, unit);
   }
 }
 
@@ -657,16 +659,20 @@ export function stepStats(scenario: Scenario, state: WorldState): void {
 function replanJobPath(scenario: Scenario, state: WorldState, unit: UnitState): void {
   const job = unit.job;
   if (job === null) return;
-  const lane = findLaneDef(scenario, job.lane);
-  if (lane === undefined) return;
-  const machineId = job.phase === 'to_source' || job.phase === 'loading' ? lane.from : lane.to;
-  const machineIdx = findMachineIndex(scenario, machineId);
-  if (machineIdx < 0) return;
-  const target = scenario.machines[machineIdx]!.node;
+  const target = jobTargetNode(scenario, job);
+  if (target === null) return;
   const start = unitPosition(scenario, unit).node;
   if (start === '') return;
   const route = findRoute(scenario, state, start, target);
-  if (route !== null) job.path = route.path;
+  job.path = route === null ? [] : route.path;
+}
+
+function jobTargetNode(scenario: Scenario, job: Job): string | null {
+  const lane = findLaneDef(scenario, job.lane);
+  if (lane === undefined) return null;
+  const machineId = job.phase === 'to_source' || job.phase === 'loading' ? lane.from : lane.to;
+  const machineIdx = findMachineIndex(scenario, machineId);
+  return machineIdx < 0 ? null : scenario.machines[machineIdx]!.node;
 }
 
 function cancelJob(scenario: Scenario, state: WorldState, unit: UnitState): void {

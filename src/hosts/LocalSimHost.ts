@@ -10,7 +10,7 @@ import type {
 } from '../contracts';
 import { ControllerSchema } from '../contracts';
 import { applyCommand, createWorld, fork, policyController, tick } from '../sim';
-import { tinyScenario } from '../scenarios/tiny';
+import { getScenario } from '../scenarios';
 
 const TICK_MS = 100;
 const physics: Physics = { aetherite: null };
@@ -37,7 +37,7 @@ export class LocalSimHost implements SimHost {
     seed: number;
     snapshot: WorldState | null;
   }): Promise<void> {
-    const scenario = findScenario(init.scenarioId);
+    const scenario = getScenario(init.scenarioId);
     if (scenario === null) throw new Error(`unknown scenario: ${init.scenarioId}`);
 
     this.stopTimer();
@@ -135,7 +135,3 @@ export class LocalSimHost implements SimHost {
   }
 }
 
-function findScenario(id: string): Scenario | null {
-  if (id === tinyScenario.id) return tinyScenario;
-  return null;
-}
