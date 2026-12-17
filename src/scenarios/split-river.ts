@@ -37,12 +37,15 @@ function edgeId(from: string, to: string): string {
   return `e_${from}_${to}`;
 }
 
-/** Starter edge capacity (tuned in WP2 step 5). */
+/** Final tuned edge capacity (WP2 step 5). */
 const EDGE_CAPACITY = 4;
-/** Starter bridge capacity (tuned in WP2 step 5). */
-const BRIDGE_CAPACITY = 2;
-/** Starter port service time (tuned in WP2 step 5). */
-const SERVICE_TICKS = 4;
+/** Final tuned bridge capacities (WP2 step 5). */
+const CENTRAL_BRIDGE_CAPACITY = 3;
+const SOUTH_BRIDGE_CAPACITY = 1;
+/** Final tuned bridge length in ticks (WP2 step 5). */
+const BRIDGE_LENGTH_TICKS = 54;
+/** Final tuned port service time (WP2 step 5). */
+const SERVICE_TICKS = 7;
 
 const undirectedLinks: [string, string][] = [
   ['mine_copper', 'w_hub'],
@@ -64,33 +67,55 @@ const undirectedLinks: [string, string][] = [
   ['assembly', 'dock'],
 ];
 
-const bridgePairs: [string, string][] = [
-  ['cw', 'ce'],
-  ['sw', 'se'],
+const bridgePairs: { pair: [string, string]; capacity: number }[] = [
+  { pair: ['cw', 'ce'], capacity: CENTRAL_BRIDGE_CAPACITY },
+  { pair: ['sw', 'se'], capacity: SOUTH_BRIDGE_CAPACITY },
 ];
 
-function makeEdge(from: string, to: string, capacity: number): EdgeDef {
+function bridgeConfig(from: string, to: string): { capacity: number; lengthTicks: number } | null {
+  for (let i = 0; i < bridgePairs.length; i++) {
+    const entry = bridgePairs[i]!;
+    const [a, b] = entry.pair;
+    if ((a === from && b === to) || (a === to && b === from)) {
+      return { capacity: entry.capacity, lengthTicks: BRIDGE_LENGTH_TICKS };
+    }
+  }
+  return null;
+}
+
+function makeEdge(from: string, to: string, capacity: number, lengthTicks?: number): EdgeDef {
   const a = nodeCoord(from);
   const b = nodeCoord(to);
   return {
     id: edgeId(from, to),
     from,
     to,
-    lengthTicks: (Math.abs(a.x - b.x) + Math.abs(a.y - b.y)) * 2,
+    lengthTicks: lengthTicks ?? (Math.abs(a.x - b.x) + Math.abs(a.y - b.y)) * 2,
     capacity,
   };
 }
 
 function makeEdges(): EdgeDef[] {
-  const bridgeSet = new Set<string>();
-  for (const [a, b] of bridgePairs) {
-    bridgeSet.add(`${a}>${b}`);
-    bridgeSet.add(`${b}>${a}`);
-  }
   const edges: EdgeDef[] = [];
   for (const [a, b] of undirectedLinks) {
-    edges.push(makeEdge(a, b, bridgeSet.has(`${a}>${b}`) ? BRIDGE_CAPACITY : EDGE_CAPACITY));
-    edges.push(makeEdge(b, a, bridgeSet.has(`${b}>${a}`) ? BRIDGE_CAPACITY : EDGE_CAPACITY));
+    const forward = bridgeConfig(a, b);
+    const backward = bridgeConfig(b, a);
+    edges.push(
+      makeEdge(
+        a,
+        b,
+        forward?.capacity ?? EDGE_CAPACITY,
+        forward?.lengthTicks,
+      ),
+    );
+    edges.push(
+      makeEdge(
+        b,
+        a,
+        backward?.capacity ?? EDGE_CAPACITY,
+        backward?.lengthTicks,
+      ),
+    );
   }
   return edges;
 }

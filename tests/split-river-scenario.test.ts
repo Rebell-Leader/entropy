@@ -57,6 +57,7 @@ describe('Split River Works starter scenario (WP2 step 1)', () => {
       expect(def.inputs).toEqual(exp.inputs);
       expect(def.outputs).toEqual(exp.outputs);
       expect(def.bufferCap).toBe(12);
+      expect(def.serviceTicks).toBe(7);
       expect(def.startsEnabled).toBe(exp.id !== 'mine_backup');
     }
   });
@@ -95,12 +96,23 @@ describe('Split River Works starter scenario (WP2 step 1)', () => {
       ['assembly', 'dock'],
     ];
     expect(splitRiverScenario.edges).toHaveLength(links.length * 2);
+    const centralBridge = new Set(['cw>ce', 'ce>cw']);
+    const southBridge = new Set(['sw>se', 'se>sw']);
     for (const [a, b] of links) {
       const forward = edgeBetween(splitRiverScenario, a, b);
       const backward = edgeBetween(splitRiverScenario, b, a);
-      expect(forward.lengthTicks).toBe(manhattan(splitRiverScenario, a, b) * 2);
+      const key = `${a}>${b}`;
+      if (centralBridge.has(key)) {
+        expect(forward.lengthTicks).toBe(54);
+        expect(forward.capacity).toBe(3);
+      } else if (southBridge.has(key)) {
+        expect(forward.lengthTicks).toBe(54);
+        expect(forward.capacity).toBe(1);
+      } else {
+        expect(forward.lengthTicks).toBe(manhattan(splitRiverScenario, a, b) * 2);
+        expect(forward.capacity).toBe(4);
+      }
       expect(backward.lengthTicks).toBe(forward.lengthTicks);
-      expect(forward.capacity).toBeGreaterThan(0);
       expect(backward.capacity).toBe(forward.capacity);
     }
   });
