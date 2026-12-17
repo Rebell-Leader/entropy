@@ -231,7 +231,7 @@ export const splitRiverScenario: Scenario = {
       inputs: [],
       outputs: [{ item: 'copper_ore', qty: 2 }],
       cycleTicks: 80,
-      draw: 5,
+      draw: 8,
       bufferCap: 12,
       serviceTicks: SERVICE_TICKS,
       startsEnabled: false,

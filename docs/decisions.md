@@ -57,3 +57,48 @@ Targets:
 3. `congestion` recovers 25 vs 18 = 63.6% of the loss (≥ 50%).
 4. Backup always on minBattery 0; `backup_guard` minBattery 617 > 0.
 5. +6 haulers under `default`: 31 vs 29 = +6.9% (< 10%).
+
+## 2026-12-17 22:50 CET · review of WP2 (reviewer)
+
+- `npm run check` green in a second environment (236 tests). `npm run calibrate` reproduces the table above.
+- Gate "closure costs ≥ 30%, some controller recovers half" passed: 18 vs 29 exports, `congestion` 25.
+- Extra measurement, cumulative exports from the warm start at 1,200 / 2,400 / 3,600 / 4,800 ticks:
+
+| Controller | Central bridge | Exports | Min battery |
+|---|---|---|---|
+| default | open | 29 / 56 / 83 / 109 | 1051 |
+| default | closed 600 | 18 / 45 / 73 / 99 | 1091 |
+| default | closed 1,800 | 17 / 34 / 60 / 87 | 1107 |
+| backup always on | open | 30 / 55 / 81 / 109 | 0 |
+| backup always on | closed 600 | 25 / 51 / 77 / 104 | 0 |
+| backup always on | closed 1,800 | 20 / 40 / 67 / 95 | 0 |
+| backup_guard | open | 31 / 58 / 87 / 117 | 507 |
+| backup_guard | closed 600 | 24 / 54 / 83 / 112 | 547 |
+| backup_guard | closed 1,800 | 21 / 40 / 68 / 98 | 469 |
+
+- Finding: an empty battery costs almost nothing, so power is not a binding constraint. Target 6 added to WP2. Rollout cost on split-river: 6–13 ms per 1,200 ticks.
+- Bridge crossing now takes 54 ticks (5.4 s) for 3 cells. Accepted; the renderer must show it as a slow crossing.
+
+## 2026-12-17 22:42 CET · WP2 target 6 tuning and review items (obi)
+
+Tuning attempt 1 (single knob): backup mine `draw` 5 → 8 in `src/scenarios/split-river.ts`. `npm run calibrate` now also prints a 4,800-tick power table (default, backup always on, backup_guard).
+
+Power table over 4,800 undisturbed ticks from the warm start:
+
+| Controller | exp1200 | exp2400 | exp3600 | exp4800 | minBattery |
+|---|---:|---:|---:|---:|---:|
+| default | 29 | 56 | 83 | 109 | 1051 |
+| backup always on | 24 | 48 | 72 | 98 | 0 |
+| backup_guard | 31 | 58 | 87 | 115 | 106 |
+
+Target 6: backup always on is 14.8% below backup_guard (98 vs 115), with targets 1–5 still holding (undisturbed 29 over 1,200; closure default 18 vs 29 = 37.9% drop; congestion 25 = 63.6% recovery; backup always on minBattery 0, backup_guard 106; +6 haulers 31 vs 29 = +6.9%).
+
+`+6 haulers` rows in `npm run calibrate` are identical under `default` and `congestion` because the controller is still applied but no longer binding: after `add_units` the fleet is 18, every eligible lane is already served, and lane weights/`minUnits` only order assignment among idle units. Verified after 11 ticks: `default` leaves scenario defaults in force, `congestion` installs its own lanes/power order, both with 0 faults; `add_units` does not touch `controllerId` or `settings`.
+
+WP3 clarifications recorded for the next sessions:
+- Rollout horizon H = 2,400 ticks for candidates and for the confirm rollout.
+- `rollout` resets `state.stats` on the fork before running, so a `RolloutSummary` covers only the horizon.
+- X6 compiles once per candidate; both determinism rollouts use the same compiled function instance in the same worker, each from a fresh fork of the same snapshot. Hidden state then gives different hashes and is rejected. `nondeterministic.js` is the right fixture.
+- X2 static check rejects any top-level statement other than the single `function decide(obs)` declaration.
+- After WP3 step 4, tests and `experiments/calibrate.ts` run the real `.js` fixture sources through the worker host; the mirrored TypeScript controller bodies are deleted so they cannot drift.
+- `demo:headless` prints, for the same snapshot: incumbent, the `congestion.js` heuristic, and the winner.

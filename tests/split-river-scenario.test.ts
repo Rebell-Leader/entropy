@@ -41,7 +41,7 @@ describe('Split River Works starter scenario (WP2 step 1)', () => {
       { id: 'mill', kind: 'mill', x: 22, y: 14, cycle: 40, draw: 2, inputs: [{ item: 'plate', qty: 2 }], outputs: [{ item: 'gear', qty: 1 }] },
       { id: 'assembly', kind: 'assembly', x: 26, y: 10, cycle: 40, draw: 4, inputs: [{ item: 'gear', qty: 1 }, { item: 'wire', qty: 2 }], outputs: [{ item: 'module', qty: 1 }] },
       { id: 'dock', kind: 'dock', x: 29, y: 10, cycle: 0, draw: 0, inputs: [{ item: 'module', qty: 1 }], outputs: [] },
-      { id: 'mine_backup', kind: 'mine', x: 28, y: 19, cycle: 80, draw: 5, inputs: [], outputs: [{ item: 'copper_ore', qty: 2 }] },
+      { id: 'mine_backup', kind: 'mine', x: 28, y: 19, cycle: 80, draw: 8, inputs: [], outputs: [{ item: 'copper_ore', qty: 2 }] },
     ] as const;
 
     expect(splitRiverScenario.machines.map((m) => m.id)).toEqual(expected.map((m) => m.id));

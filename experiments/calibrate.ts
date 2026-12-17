@@ -171,6 +171,42 @@ function runBackupGuardCheck(warm: WorldState): CalibrationRow {
   };
 }
 
+interface PowerRow {
+  controller: string;
+  checkpoints: number[];
+  minBattery: number;
+}
+
+const POWER_TICKS = 4800;
+
+function runPowerRow(warm: WorldState, controller: string, decide: Decide): PowerRow {
+  const state = fork(warm);
+  const startExports = state.exports;
+  const checkpoints: number[] = [];
+  let minBattery = state.battery;
+  for (let t = 0; t < POWER_TICKS; t++) {
+    tick(splitRiverScenario, state, PHYSICS, decide);
+    if (state.battery < minBattery) minBattery = state.battery;
+    if ((t + 1) % RUN_TICKS === 0) checkpoints.push(state.exports - startExports);
+  }
+  return { controller, checkpoints, minBattery };
+}
+
+const backupAlwaysOnDecide: Decide = (obs: Obs) => ({
+  ...(defaultDecide(obs) as Record<string, unknown>),
+  backup: { enabled: true, minBatteryPct: 0 },
+});
+
+function formatPowerRow(row: PowerRow): string {
+  const cells = row.checkpoints.map((value) => padStart(String(value), 9));
+  while (cells.length < 4) cells.push(padStart('0', 9));
+  return [
+    padEnd(row.controller, 18),
+    ...cells,
+    padStart(String(row.minBattery), 8),
+  ].join(' ');
+}
+
 function padEnd(value: string, width: number): string {
   return value.length >= width ? value : value + ' '.repeat(width - value.length);
 }
@@ -216,3 +252,25 @@ for (const experiment of experiments) {
 
 const guardRow = runBackupGuardCheck(warm);
 console.log(formatRow(guardRow));
+
+console.log(`power calibration: ${POWER_TICKS} undisturbed ticks from warm start`);
+console.log(
+  `${padEnd('controller', 18)} ${padStart('exp1200', 9)} ${padStart('exp2400', 9)} ${padStart('exp3600', 9)} ${padStart('exp4800', 9)} ${padStart('minBatt', 8)}`,
+);
+console.log('-'.repeat(80));
+
+const powerRows: PowerRow[] = [
+  runPowerRow(warm, 'default', defaultDecide),
+  runPowerRow(warm, 'backup always on', backupAlwaysOnDecide),
+  runPowerRow(warm, 'backup_guard', backupGuardDecide),
+];
+for (const row of powerRows) console.log(formatPowerRow(row));
+
+const backupOn = powerRows[1]!.checkpoints[3] ?? 0;
+const backupGuard = powerRows[2]!.checkpoints[3] ?? 0;
+if (backupGuard > 0) {
+  const gapPct = ((backupGuard - backupOn) / backupGuard) * 100;
+  console.log(
+    `target 6: backup always on ${backupOn} vs backup_guard ${backupGuard} over 4,800 ticks = ${gapPct.toFixed(1)}% below`,
+  );
+}
