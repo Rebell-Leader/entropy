@@ -41,6 +41,7 @@ export type {
   Proposal,
   ProposeUsage,
   ProposeResult,
+  Provider,
 } from './search';
 
 export type { SimHost, RolloutHost, RolloutOutcome } from './host';

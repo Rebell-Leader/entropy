@@ -75,3 +75,8 @@ export interface ProposeResult {
   latencyMs: number;
   usage: ProposeUsage;
 }
+
+export interface Provider {
+  id: string;
+  propose(briefing: Briefing, n: number, signal: AbortSignal): Promise<ProposeResult>;
+}

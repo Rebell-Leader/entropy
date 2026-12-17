@@ -1,0 +1,813 @@
+import type {
+  Briefing,
+  Candidate,
+  CommandResult,
+  Controller,
+  Envelope,
+  Policy,
+  Provider,
+  RolloutHost,
+  RolloutSummary,
+  Rule,
+  Scenario,
+  Settings,
+  SimHost,
+  WorldState,
+} from '../contracts';
+import { PolicySchema } from '../contracts';
+import { defaultSettings, fork, hash, observe } from '../sim';
+import { rankRollouts } from './rank';
+import { mutatePolicy, normalizePolicy } from './mutate';
+import { staticCheck } from './static-check';
+
+const ENGINE_VERSION = '0.1.0';
+
+export type SearchLogRecord =
+  | {
+      type: 'run.start';
+      scenarioId: string;
+      scenarioVersion: number;
+      engineVersion: string;
+      seed: number;
+      provider: string;
+    }
+  | { type: 'checkpoint'; tick: number; hash: string; exports: number }
+  | { type: 'search.generation'; tick: number; generation: number; candidateIds: string[] }
+  | { type: 'candidate'; candidate: Candidate }
+  | { type: 'controller.register'; id: string; controller: Controller }
+  | {
+      type: 'controller.commit';
+      tick: number;
+      candidateId: string;
+      controllerId: string;
+      forecastExports: number;
+    }
+  | {
+      type: 'controller.commit_rejected';
+      tick: number;
+      envelope: Envelope;
+      result: CommandResult;
+    };
+
+export interface SearchLoopOptions {
+  scenario: Scenario;
+  simHost: SimHost;
+  rolloutHost: RolloutHost;
+  provider: Provider;
+  incumbent?: Controller;
+  heuristic?: Controller;
+  horizon?: number;
+  maxGenerations?: number;
+  providerCalls?: number;
+  mutations?: number;
+  maxAttempts?: number;
+  signal?: AbortSignal;
+  onLog?: (record: SearchLogRecord) => void;
+}
+
+export interface SearchResult {
+  status: 'committed' | 'no_improvement' | 'stale' | 'aborted' | 'commit_rejected';
+  reason: string | null;
+  revision: number;
+  attempts: number;
+  abortedAttempts: number;
+  candidates: Candidate[];
+  incumbent: { controller: Controller; rollout: RolloutSummary } | null;
+  best: Candidate | null;
+  referenceExports: number | null;
+  commit: {
+    controllerId: string;
+    candidateId: string;
+    envelope: Envelope;
+    result: CommandResult;
+    confirm: { winner: RolloutSummary; incumbent: RolloutSummary };
+  } | null;
+  commitAttempt: {
+    controllerId: string;
+    candidateId: string;
+    envelope: Envelope;
+    result: CommandResult;
+  } | null;
+  logs: SearchLogRecord[];
+}
+
+interface AttemptAbort {
+  aborted: true;
+}
+
+const ABORT: AttemptAbort = { aborted: true };
+
+function isAttemptAbort(value: unknown): value is AttemptAbort {
+  return value === ABORT;
+}
+
+export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchResult> {
+  const {
+    scenario,
+    simHost,
+    rolloutHost,
+    provider,
+    signal,
+  } = options;
+  const horizon = options.horizon ?? 2400;
+  const maxGenerations = Math.max(1, options.maxGenerations ?? 3);
+  const providerCalls = Math.max(1, options.providerCalls ?? 3);
+  const mutationCount = Math.max(0, options.mutations ?? 8);
+  const maxAttempts = Math.max(1, options.maxAttempts ?? 5);
+  const logs: SearchLogRecord[] = [];
+  const log = (record: SearchLogRecord): void => {
+    logs.push(record);
+    options.onLog?.(record);
+  };
+
+  let abortedAttempts = 0;
+
+  if (signal?.aborted) {
+    return emptyResult('aborted', 'cancelled', 0, 0, abortedAttempts, logs);
+  }
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const live0 = await simHost.snapshot();
+    const s0 = fork(live0);
+    const rev0 = s0.revision;
+    if (attempt === 1) {
+      log({
+        type: 'run.start',
+        scenarioId: scenario.id,
+        scenarioVersion: scenario.version,
+        engineVersion: ENGINE_VERSION,
+        seed: s0.rng,
+        provider: provider.id,
+      });
+    }
+    log({ type: 'checkpoint', tick: s0.tick, hash: hash(s0), exports: s0.exports });
+
+    const attemptAbort = new AbortController();
+    let revisionChanged = false;
+    const onExternalAbort = (): void => {
+      attemptAbort.abort();
+    };
+    if (signal !== undefined) {
+      if (signal.aborted) attemptAbort.abort();
+      else signal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+    const unsubscribe = simHost.onState((state) => {
+      if (state.revision !== rev0) {
+        revisionChanged = true;
+        attemptAbort.abort();
+      }
+    });
+
+    try {
+      const ensureRevision = async (): Promise<WorldState> => {
+        if (revisionChanged || attemptAbort.signal.aborted) throw ABORT;
+        const live = await simHost.snapshot();
+        if (live.revision !== rev0) {
+          revisionChanged = true;
+          attemptAbort.abort();
+          throw ABORT;
+        }
+        return live;
+      };
+
+      const incumbentController = options.incumbent ?? defaultPolicyController(scenario);
+      const incumbentOutcome = await rolloutHost.evaluate({
+        snapshot: s0,
+        controller: incumbentController,
+        horizon,
+      });
+      await ensureRevision();
+      if (!incumbentOutcome.ok) {
+        throw new Error(`incumbent rollout rejected: ${incumbentOutcome.reason}`);
+      }
+      const incumbentRollout = incumbentOutcome.summary;
+
+      const referenceController = defaultPolicyController(scenario);
+      let referenceExports = incumbentRollout.exports;
+      if (controllerKey(referenceController, scenario) !== controllerKey(incumbentController, scenario)) {
+        const referenceOutcome = await rolloutHost.evaluate({
+          snapshot: s0,
+          controller: referenceController,
+          horizon,
+        });
+        await ensureRevision();
+        if (referenceOutcome.ok) referenceExports = referenceOutcome.summary.exports;
+      }
+
+      const incumbentCandidate: Candidate = {
+        id: `incumbent-${rev0}`,
+        generation: 0,
+        origin: 'incumbent',
+        parentId: null,
+        controller: incumbentController,
+        faults: incumbentOutcome.faults,
+        status: 'evaluated',
+        invalidReason: null,
+        rollout: incumbentRollout,
+        diagnosis: null,
+        expect: null,
+        call: null,
+      };
+      const allCandidates: Candidate[] = [incumbentCandidate];
+      const rejected: { name: string; reason: string }[] = [];
+      let bestCandidate: Candidate | null = null;
+
+      for (let generation = 1; generation <= maxGenerations; generation++) {
+        await ensureRevision();
+        const briefing = buildBriefing(
+          scenario,
+          s0,
+          horizon,
+          incumbentController,
+          incumbentRollout,
+          bestCandidate,
+          rejected,
+          referenceExports,
+        );
+
+        const providerPromises: Promise<Awaited<ReturnType<Provider['propose']>>>[] = [];
+        for (let k = 0; k < providerCalls; k++) {
+          providerPromises.push(provider.propose(briefing, 1, attemptAbort.signal));
+        }
+        const proposeResults = await Promise.all(providerPromises);
+        await ensureRevision();
+
+        const generated: Candidate[] = [];
+        const seenKeys = new Set<string>();
+        for (let callIndex = 0; callIndex < proposeResults.length; callIndex++) {
+          const result = proposeResults[callIndex]!;
+          for (let proposalIndex = 0; proposalIndex < result.proposals.length; proposalIndex++) {
+            const proposal = result.proposals[proposalIndex]!;
+            const controller: Controller = { kind: 'code', code: proposal.code };
+            const key = controllerKey(controller, scenario);
+            if (seenKeys.has(key)) continue;
+            seenKeys.add(key);
+            generated.push({
+              id: `g${generation}-model-${callIndex}-${proposalIndex}`,
+              generation,
+              origin: 'model',
+              parentId: bestCandidate?.id ?? null,
+              controller,
+              faults: 0,
+              status: 'pending',
+              invalidReason: null,
+              rollout: null,
+              diagnosis: proposal.diagnosis,
+              expect: proposal.expect,
+              call: {
+                model: result.model,
+                ttftMs: result.ttftMs,
+                latencyMs: result.latencyMs,
+                promptTokens: result.usage.prompt,
+                cachedTokens: result.usage.cached,
+                completionTokens: result.usage.completion,
+              },
+            });
+          }
+        }
+
+        const policyParents: { id: string; controller: Controller & { kind: 'policy' } }[] = [];
+        if (incumbentController.kind === 'policy') {
+          policyParents.push({ id: incumbentCandidate.id, controller: incumbentController });
+        }
+        if (bestCandidate !== null && bestCandidate.controller.kind === 'policy') {
+          const bestKey = controllerKey(bestCandidate.controller, scenario);
+          if (policyParents.every((parent) => controllerKey(parent.controller, scenario) !== bestKey)) {
+            policyParents.push({ id: bestCandidate.id, controller: bestCandidate.controller });
+          }
+        }
+        for (let i = 0; i < mutationCount && policyParents.length > 0; i++) {
+          const parent = policyParents[i % policyParents.length]!;
+          const seed =
+            (s0.tick * 31 +
+              rev0 * 17 +
+              attempt * 53 +
+              generation * 101 +
+              i * 7 +
+              1) >>>
+            0;
+          const policy = mutatePolicy(parent.controller.policy, scenario, seed);
+          const controller: Controller = { kind: 'policy', policy };
+          const key = controllerKey(controller, scenario);
+          if (seenKeys.has(key)) continue;
+          seenKeys.add(key);
+          generated.push({
+            id: `g${generation}-mut-${i}`,
+            generation,
+            origin: 'mutation',
+            parentId: parent.id,
+            controller,
+            faults: 0,
+            status: 'pending',
+            invalidReason: null,
+            rollout: null,
+            diagnosis: null,
+            expect: null,
+            call: null,
+          });
+        }
+
+        const heuristicController = options.heuristic ?? defaultHeuristicController(scenario);
+        const heuristicKey = controllerKey(heuristicController, scenario);
+        if (!seenKeys.has(heuristicKey)) {
+          seenKeys.add(heuristicKey);
+          generated.push({
+            id: `g${generation}-heuristic`,
+            generation,
+            origin: 'heuristic',
+            parentId: null,
+            controller: heuristicController,
+            faults: 0,
+            status: 'pending',
+            invalidReason: null,
+            rollout: null,
+            diagnosis: null,
+            expect: null,
+            call: null,
+          });
+        }
+
+        log({
+          type: 'search.generation',
+          tick: s0.tick,
+          generation,
+          candidateIds: generated.map((candidate) => candidate.id),
+        });
+
+        const toEvaluate: Candidate[] = [];
+        for (const candidate of generated) {
+          const invalid = validateController(candidate.controller, scenario);
+          if (invalid !== null) {
+            candidate.status = 'invalid';
+            candidate.invalidReason = invalid;
+            rejected.push({ name: candidate.id, reason: invalid });
+            allCandidates.push(candidate);
+          } else {
+            toEvaluate.push(candidate);
+          }
+        }
+
+        const evaluated = await Promise.all(
+          toEvaluate.map(async (candidate) => {
+            try {
+              const outcome = await rolloutHost.evaluate({
+                snapshot: s0,
+                controller: candidate.controller,
+                horizon,
+              });
+              return { candidate, outcome };
+            } catch (error) {
+              return {
+                candidate,
+                outcome: { ok: false as const, reason: `rollout error: ${message(error)}` },
+              };
+            }
+          }),
+        );
+        await ensureRevision();
+
+        for (const entry of evaluated) {
+          const candidate = entry.candidate;
+          const outcome = entry.outcome;
+          if (!outcome.ok) {
+            candidate.status = 'invalid';
+            candidate.invalidReason = outcome.reason;
+            rejected.push({ name: candidate.id, reason: outcome.reason });
+          } else {
+            candidate.status = 'evaluated';
+            candidate.rollout = outcome.summary;
+            candidate.faults = outcome.faults;
+          }
+          allCandidates.push(candidate);
+        }
+
+        const valid = allCandidates.filter(
+          (candidate) =>
+            candidate.origin !== 'incumbent' &&
+            candidate.rollout !== null &&
+            candidate.status === 'evaluated',
+        );
+        if (valid.length > 0) {
+          const ranked = rankRollouts(
+            valid.map((candidate) => ({ candidate, rollout: candidate.rollout! })),
+          );
+          bestCandidate = ranked[0]!.candidate;
+        }
+      }
+
+      if (bestCandidate === null) {
+        logCandidates(allCandidates, log);
+        return buildResult('no_improvement', null, rev0, attempt, abortedAttempts, allCandidates, incumbentController, incumbentRollout, null, null, null, referenceExports, logs);
+      }
+
+      const live1 = await ensureRevision();
+      const winnerConfirm = await rolloutHost.evaluate({
+        snapshot: fork(live1),
+        controller: bestCandidate.controller,
+        horizon,
+      });
+      const incumbentConfirm = await rolloutHost.evaluate({
+        snapshot: fork(live1),
+        controller: incumbentController,
+        horizon,
+      });
+      const liveBeforeCommit = await ensureRevision();
+      if (!winnerConfirm.ok || !incumbentConfirm.ok) {
+        let confirmReason = 'confirm rollout rejected';
+        if (!winnerConfirm.ok) confirmReason = winnerConfirm.reason;
+        else if (!incumbentConfirm.ok) confirmReason = incumbentConfirm.reason;
+        bestCandidate.status = 'invalid';
+        bestCandidate.invalidReason = confirmReason;
+        logCandidates(allCandidates, log);
+        return buildResult('no_improvement', confirmReason, rev0, attempt, abortedAttempts, allCandidates, incumbentController, incumbentRollout, bestCandidate, null, null, referenceExports, logs);
+      }
+
+      if (winnerConfirm.summary.exports < incumbentConfirm.summary.exports + 1) {
+        bestCandidate.status =
+          winnerConfirm.summary.exports === incumbentConfirm.summary.exports ? 'tie' : 'worse';
+        markOtherCandidates(allCandidates, bestCandidate);
+        logCandidates(allCandidates, log);
+        return buildResult('no_improvement', null, rev0, attempt, abortedAttempts, allCandidates, incumbentController, incumbentRollout, bestCandidate, null, null, referenceExports, logs);
+      }
+
+      const controllerId = `ctrl_${rev0}_${attempt}_${bestCandidate.id}`;
+      const registration = await simHost.register(controllerId, bestCandidate.controller);
+      await ensureRevision();
+      if (!registration.ok) {
+        bestCandidate.status = 'invalid';
+        bestCandidate.invalidReason = registration.reason;
+        logCandidates(allCandidates, log);
+        return buildResult('commit_rejected', registration.reason, rev0, attempt, abortedAttempts, allCandidates, incumbentController, incumbentRollout, bestCandidate, null, null, referenceExports, logs);
+      }
+      log({ type: 'controller.register', id: controllerId, controller: bestCandidate.controller });
+
+      const envelope: Envelope = {
+        id: `commit_${rev0}_${attempt}_${bestCandidate.id}`,
+        expectedRevision: rev0,
+        cmd: {
+          kind: 'set_controller',
+          controllerId,
+          candidateId: bestCandidate.id,
+        },
+      };
+      const commitResult = await simHost.command(envelope);
+      const commitAttempt = {
+        controllerId,
+        candidateId: bestCandidate.id,
+        envelope,
+        result: commitResult,
+      };
+      if (!commitResult.ok) {
+        if (commitResult.reason === 'stale_revision') bestCandidate.status = 'stale';
+        markOtherCandidates(allCandidates, bestCandidate);
+        logCandidates(allCandidates, log);
+        log({
+          type: 'controller.commit_rejected',
+          tick: liveBeforeCommit.tick,
+          envelope,
+          result: commitResult,
+        });
+        return buildResult(
+          commitResult.reason === 'stale_revision' ? 'stale' : 'commit_rejected',
+          commitResult.reason,
+          rev0,
+          attempt,
+          abortedAttempts,
+          allCandidates,
+          incumbentController,
+          incumbentRollout,
+          bestCandidate,
+          null,
+          commitAttempt,
+          referenceExports,
+          logs,
+        );
+      }
+
+      bestCandidate.status = 'winner';
+      markOtherCandidates(allCandidates, bestCandidate);
+      logCandidates(allCandidates, log);
+      log({
+        type: 'controller.commit',
+        tick: liveBeforeCommit.tick,
+        candidateId: bestCandidate.id,
+        controllerId,
+        forecastExports: winnerConfirm.summary.exports,
+      });
+      return buildResult(
+        'committed',
+        null,
+        rev0,
+        attempt,
+        abortedAttempts,
+        allCandidates,
+        incumbentController,
+        incumbentRollout,
+        bestCandidate,
+        {
+          controllerId,
+          candidateId: bestCandidate.id,
+          envelope,
+          result: commitResult,
+          confirm: { winner: winnerConfirm.summary, incumbent: incumbentConfirm.summary },
+        },
+        commitAttempt,
+        referenceExports,
+        logs,
+      );
+    } catch (error) {
+      if (isAttemptAbort(error) || revisionChanged || attemptAbort.signal.aborted) {
+        if (signal?.aborted) {
+          return emptyResult('aborted', 'cancelled', rev0, attempt, abortedAttempts, logs);
+        }
+        abortedAttempts += 1;
+        continue;
+      }
+      throw error;
+    } finally {
+      unsubscribe();
+      if (signal !== undefined) signal.removeEventListener('abort', onExternalAbort);
+    }
+  }
+
+  return emptyResult('aborted', 'revision_changed', 0, maxAttempts, abortedAttempts, logs);
+}
+
+function emptyResult(
+  status: SearchResult['status'],
+  reason: string | null,
+  revision: number,
+  attempts: number,
+  abortedAttempts: number,
+  logs: SearchLogRecord[],
+): SearchResult {
+  return {
+    status,
+    reason,
+    revision,
+    attempts,
+    abortedAttempts,
+    candidates: [],
+    incumbent: null,
+    best: null,
+    referenceExports: null,
+    commit: null,
+    commitAttempt: null,
+    logs,
+  };
+}
+
+function buildResult(
+  status: SearchResult['status'],
+  reason: string | null,
+  revision: number,
+  attempts: number,
+  abortedAttempts: number,
+  candidates: Candidate[],
+  incumbentController: Controller,
+  incumbentRollout: RolloutSummary,
+  best: Candidate | null,
+  commit: SearchResult['commit'],
+  commitAttempt: SearchResult['commitAttempt'],
+  referenceExports: number,
+  logs: SearchLogRecord[],
+): SearchResult {
+  return {
+    status,
+    reason,
+    revision,
+    attempts,
+    abortedAttempts,
+    candidates,
+    incumbent: { controller: incumbentController, rollout: incumbentRollout },
+    best,
+    referenceExports,
+    commit,
+    commitAttempt,
+    logs,
+  };
+}
+
+function logCandidates(
+  candidates: Candidate[],
+  log: (record: SearchLogRecord) => void,
+): void {
+  for (let i = 0; i < candidates.length; i++) {
+    log({ type: 'candidate', candidate: candidates[i]! });
+  }
+}
+
+function markOtherCandidates(candidates: Candidate[], winner: Candidate): void {
+  for (const candidate of candidates) {
+    if (candidate === winner || candidate.origin === 'incumbent') continue;
+    if (candidate.status !== 'evaluated' || candidate.rollout === null) continue;
+    if (winner.rollout !== null && candidate.rollout.exports === winner.rollout.exports) {
+      candidate.status = 'tie';
+    } else {
+      candidate.status = 'worse';
+    }
+  }
+}
+
+function defaultPolicyController(scenario: Scenario): Controller {
+  const policy: Policy = {
+    v: 1,
+    name: 'default',
+    base: defaultSettings(scenario),
+    rules: [],
+  };
+  return { kind: 'policy', policy };
+}
+
+function defaultHeuristicController(scenario: Scenario): Controller {
+  const base = defaultSettings(scenario);
+  const rules: Rule[] = [];
+  if (scenario.limits.maxRules >= 1 && scenario.limits.maxConds >= 1) {
+    rules.push({
+      note: 'baseline keeps backup off at low battery',
+      when: [{ sensor: 'battery_pct', op: '<', value: 20 }],
+      set: { backup: { enabled: false, minBatteryPct: 0 } },
+    });
+  }
+  return {
+    kind: 'policy',
+    policy: { v: 1, name: 'heuristic', base, rules },
+  };
+}
+
+function buildBriefing(
+  scenario: Scenario,
+  state: WorldState,
+  horizon: number,
+  incumbentController: Controller,
+  incumbentRollout: RolloutSummary,
+  best: Candidate | null,
+  rejected: { name: string; reason: string }[],
+  referenceExports: number,
+): Briefing {
+  const obs = observe(scenario, state);
+  const sensors: Record<string, number> = {
+    battery_pct: obs.batteryPct,
+    is_day: obs.isDay ? 1 : 0,
+    idle_units: obs.idleUnits,
+  };
+  for (let c = 0; c < scenario.crossings.length; c++) {
+    const id = scenario.crossings[c]!.id;
+    const crossing = obs.crossings[id];
+    sensors[`open.${id}`] = crossing?.open ? 1 : 0;
+    sensors[`queue.${id}`] = crossing?.queue ?? 0;
+  }
+  for (let m = 0; m < scenario.machines.length; m++) {
+    const machine = scenario.machines[m]!;
+    const observed = obs.machines[machine.id];
+    for (let i = 0; i < machine.inputs.length; i++) {
+      const item = machine.inputs[i]!.item;
+      sensors[`in.${machine.id}.${item}`] = observed?.in[item] ?? 0;
+    }
+    for (let i = 0; i < machine.outputs.length; i++) {
+      const item = machine.outputs[i]!.item;
+      sensors[`out.${machine.id}.${item}`] = observed?.out[item] ?? 0;
+    }
+  }
+  return {
+    scenarioId: scenario.id,
+    tick: state.tick,
+    horizonTicks: horizon,
+    activeEffects: obs.effects,
+    sensors,
+    referenceExports,
+    incumbent: { controller: incumbentController, rollout: incumbentRollout },
+    best:
+      best !== null && best.rollout !== null
+        ? { controller: best.controller, rollout: best.rollout }
+        : null,
+    rejected: rejected.slice(-3),
+  };
+}
+
+function controllerKey(controller: Controller, scenario: Scenario): string {
+  if (controller.kind === 'policy') {
+    return `policy:${JSON.stringify(normalizePolicy(controller.policy, scenario))}`;
+  }
+  return `code:${controller.code}`;
+}
+
+function validateController(controller: Controller, scenario: Scenario): string | null {
+  if (controller.kind === 'code') {
+    if (typeof controller.code !== 'string') return 'code must be a string';
+    const check = staticCheck(controller.code);
+    return check.ok ? null : check.reason;
+  }
+  if (controller.kind === 'policy') {
+    return validatePolicy(controller.policy, scenario);
+  }
+  return 'unknown controller kind';
+}
+
+function validatePolicy(policy: Policy, scenario: Scenario): string | null {
+  const parsed = PolicySchema.safeParse(policy);
+  if (!parsed.success) return 'policy schema invalid';
+  const sensors = scenarioSensors(scenario);
+  const laneIds = scenario.lanes.map((lane) => lane.id);
+  const machineIds = scenario.machines.map((machine) => machine.id);
+  const crossingIds = scenario.crossings.map((crossing) => crossing.id);
+
+  const lanesError = validateLaneList(policy.base.lanes, laneIds);
+  if (lanesError !== null) return `base ${lanesError}`;
+  if (minUnitsSum(policy.base.lanes) > scenario.fleet.haulers) {
+    return 'base minUnits exceeds fleet';
+  }
+  if (duplicateOrUnknown(policy.base.powerOrder, machineIds) !== null) {
+    return 'base powerOrder invalid';
+  }
+  if (duplicateOrUnknown(policy.base.avoid, crossingIds) !== null) {
+    return 'base avoid invalid';
+  }
+  if (policy.rules.length > scenario.limits.maxRules) {
+    return 'too many rules';
+  }
+  for (let r = 0; r < policy.rules.length; r++) {
+    const rule = policy.rules[r]!;
+    if (rule.when.length < 1 || rule.when.length > scenario.limits.maxConds) {
+      return `rule ${r} condition count invalid`;
+    }
+    for (const cond of rule.when) {
+      if (sensors.indexOf(cond.sensor) < 0) return `rule ${r} unknown sensor ${cond.sensor}`;
+    }
+    if (rule.set.lanes !== undefined) {
+      const error = validateLaneList(rule.set.lanes, laneIds);
+      if (error !== null) return `rule ${r} ${error}`;
+      const effective = policy.base.lanes.map((lane) => ({ ...lane }));
+      for (const override of rule.set.lanes) {
+        const existing = effective.find((lane) => lane.lane === override.lane);
+        if (existing === undefined) effective.push({ ...override });
+        else existing.minUnits = override.minUnits;
+      }
+      if (minUnitsSum(effective) > scenario.fleet.haulers) {
+        return `rule ${r} minUnits exceeds fleet`;
+      }
+    }
+    if (
+      rule.set.powerOrder !== undefined &&
+      duplicateOrUnknown(rule.set.powerOrder, machineIds) !== null
+    ) {
+      return `rule ${r} powerOrder invalid`;
+    }
+    if (
+      rule.set.avoid !== undefined &&
+      duplicateOrUnknown(rule.set.avoid, crossingIds) !== null
+    ) {
+      return `rule ${r} avoid invalid`;
+    }
+  }
+  return null;
+}
+
+function validateLaneList(lanes: Settings['lanes'], laneIds: string[]): string | null {
+  const seen: string[] = [];
+  for (const lane of lanes) {
+    if (laneIds.indexOf(lane.lane) < 0) return `unknown lane ${lane.lane}`;
+    if (seen.indexOf(lane.lane) >= 0) return `duplicate lane ${lane.lane}`;
+    seen.push(lane.lane);
+  }
+  return null;
+}
+
+function duplicateOrUnknown(values: string[], allowed: string[]): string | null {
+  const seen: string[] = [];
+  for (const value of values) {
+    if (allowed.indexOf(value) < 0) return value;
+    if (seen.indexOf(value) >= 0) return value;
+    seen.push(value);
+  }
+  return null;
+}
+
+function minUnitsSum(lanes: Settings['lanes']): number {
+  let sum = 0;
+  for (let i = 0; i < lanes.length; i++) sum += lanes[i]!.minUnits;
+  return sum;
+}
+
+function scenarioSensors(scenario: Scenario): string[] {
+  const sensors = ['battery_pct', 'is_day', 'idle_units'];
+  for (let c = 0; c < scenario.crossings.length; c++) {
+    const id = scenario.crossings[c]!.id;
+    sensors.push(`open.${id}`, `queue.${id}`);
+  }
+  for (let m = 0; m < scenario.machines.length; m++) {
+    const machine = scenario.machines[m]!;
+    for (let i = 0; i < machine.inputs.length; i++) {
+      sensors.push(`in.${machine.id}.${machine.inputs[i]!.item}`);
+    }
+    for (let i = 0; i < machine.outputs.length; i++) {
+      sensors.push(`out.${machine.id}.${machine.outputs[i]!.item}`);
+    }
+  }
+  return sensors;
+}
+
+function message(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  return String(error);
+}
