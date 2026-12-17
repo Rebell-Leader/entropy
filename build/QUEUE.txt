@@ -1,0 +1,24 @@
+# brief file, step number. One agent session per line. PAUSE <name> stops once for review.
+# WP1 step 1 is already done.
+WP1-sim-core.md 2
+WP1-sim-core.md 3
+WP1-sim-core.md 4
+WP1-sim-core.md 5
+WP1-sim-core.md 6
+WP1-sim-core.md 7
+WP1-sim-core.md 8
+PAUSE wp1-review
+WP2-scenario.md 1
+WP2-scenario.md 2
+WP2-scenario.md 3
+WP2-scenario.md 4
+WP2-scenario.md 5
+PAUSE wp2-calibration-review
+WP3-search.md 1
+WP3-search.md 2
+WP3-search.md 3
+WP3-search.md 4
+WP3-search.md 5
+WP3-search.md 6
+WP3-search.md 7
+PAUSE wp3-headless-milestone

@@ -1,0 +1,40 @@
+{
+  "name": "entropy",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "server": "tsx server/index.ts",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run test",
+    "bench:sim": "tsx experiments/bench-sim.ts",
+    "calibrate": "tsx experiments/calibrate.ts",
+    "demo:headless": "tsx experiments/demo-headless.ts",
+    "probe": "tsx experiments/probe.ts",
+    "exp": "tsx experiments/exp.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.13",
+    "@react-three/drei": "10.7.9",
+    "@react-three/fiber": "9.8.2",
+    "@react-three/xr": "6.6.32",
+    "hono": "5.0.3",
+    "openai": "7.77.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.187.0",
+    "zod": "4.6.7",
+    "zustand": "5.1.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-basic-ssl": "2.3.0",
+    "fast-check": "5.0.1",
+    "tsx": "4.23.16",
+    "typescript": "7.0.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  }
+}
