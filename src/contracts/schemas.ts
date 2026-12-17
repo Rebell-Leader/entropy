@@ -23,7 +23,7 @@ export const SettingsSchema = z.strictObject({
   avoid: z.array(IdSchema),
 });
 
-const PartialSettingsSchema = z.strictObject({
+export const PartialSettingsSchema = z.strictObject({
   lanes: z.array(LaneSettingSchema).optional(),
   powerOrder: z.array(IdSchema).optional(),
   backup: BackupSchema.optional(),

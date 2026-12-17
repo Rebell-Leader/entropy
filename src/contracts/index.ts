@@ -47,6 +47,7 @@ export type { SimHost, RolloutHost, RolloutOutcome } from './host';
 
 export {
   SettingsSchema,
+  PartialSettingsSchema,
   PolicySchema,
   PlayerCommandSchema,
   EnvelopeSchema,

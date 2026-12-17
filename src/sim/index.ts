@@ -10,5 +10,6 @@ export {
   stepMovement,
   stepTransfers,
 } from './tick';
+export { observe, stepController, policyController, settingsFromResult } from './controller';
 export { findRoute } from './router';
 export { normalizeSeed, xorshift32 } from './rng';

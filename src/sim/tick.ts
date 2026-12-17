@@ -12,21 +12,31 @@ import type {
   WorldState,
 } from '../contracts';
 import { findRoute, isEdgeOpen, type Route } from './router';
+import { stepController } from './controller';
+import {
+  batteryPercent,
+  findBufferIndex,
+  findEdgeIndex,
+  findLaneDef,
+  findMachineIndex,
+  isDaylight,
+  unitsOnLane,
+} from './lookup';
 
 /**
- * Tick steps 1, 3, 4, 5, 6, 7 and 8 of docs/04 §4 (WP1 steps 4–5). One
- * exported function per tick step. Step 2 (controller) and step 9 (stats)
- * arrive in later WP1 steps.
+ * Tick steps 1–8 of docs/04 §4 (WP1 steps 4–6). One exported function per
+ * tick step. Step 9 (stats) arrives in a later WP1 step.
  */
 export function tick(
   scenario: Scenario,
   state: WorldState,
   _physics: Physics,
-  _decide: Decide,
+  decide: Decide,
 ): void {
   const crossingsBefore = state.crossingOpen.slice();
   stepCommands(scenario, state);
   const crossingChanged = crossingOpenChanged(crossingsBefore, state.crossingOpen);
+  stepController(scenario, state, decide);
   const powered = stepPower(scenario, state);
   stepMachines(scenario, state, powered);
   stepBelts(scenario, state);
@@ -185,12 +195,6 @@ function powerSupply(scenario: Scenario, state: WorldState): number {
   return firm + solar;
 }
 
-function isDaylight(scenario: Scenario, tick: number): boolean {
-  const length = scenario.day.lengthTicks;
-  if (length <= 0) return true;
-  return tick % length < scenario.day.lightTicks;
-}
-
 function cutPercent(state: WorldState, source: 'firm' | 'solar'): number {
   let pct = 0;
   for (let i = 0; i < state.effects.length; i++) {
@@ -300,12 +304,6 @@ export function stepMachines(scenario: Scenario, state: WorldState, powered: boo
       machine.status = idleStatus(def, machine);
     }
   }
-}
-
-function batteryPercent(scenario: Scenario, state: WorldState): number {
-  const cap = scenario.power.batteryCap;
-  if (cap <= 0) return 0;
-  return Math.floor((state.battery * 100) / cap);
 }
 
 function slowMachineFactor(state: WorldState, machineId: string): number {
@@ -669,15 +667,6 @@ function laneSetting(state: WorldState, laneId: string): { weight: number; minUn
   return { weight: 5, minUnits: 0 };
 }
 
-function unitsOnLane(state: WorldState, laneId: string): number {
-  let count = 0;
-  for (let i = 0; i < state.units.length; i++) {
-    const job = state.units[i]!.job;
-    if (job !== null && job.lane === laneId) count += 1;
-  }
-  return count;
-}
-
 function unitPosition(scenario: Scenario, unit: UnitState): { node: string; remaining: number } {
   if (unit.at.kind === 'node') return { node: unit.at.node, remaining: 0 };
   const eIdx = findEdgeIndex(scenario, unit.at.edge);
@@ -706,33 +695,4 @@ function unitOrderByWait(state: WorldState): number[] {
     return idDiff !== 0 ? idDiff : a - b;
   });
   return order;
-}
-
-function findLaneDef(scenario: Scenario, id: string): Scenario['lanes'][number] | undefined {
-  for (let i = 0; i < scenario.lanes.length; i++) {
-    const lane = scenario.lanes[i]!;
-    if (lane.id === id) return lane;
-  }
-  return undefined;
-}
-
-function findEdgeIndex(scenario: Scenario, id: string): number {
-  for (let i = 0; i < scenario.edges.length; i++) {
-    if (scenario.edges[i]!.id === id) return i;
-  }
-  return -1;
-}
-
-function findMachineIndex(scenario: Scenario, id: string): number {
-  for (let i = 0; i < scenario.machines.length; i++) {
-    if (scenario.machines[i]!.id === id) return i;
-  }
-  return -1;
-}
-
-function findBufferIndex(buffers: { item: string }[], item: string): number {
-  for (let i = 0; i < buffers.length; i++) {
-    if (buffers[i]!.item === item) return i;
-  }
-  return -1;
 }
