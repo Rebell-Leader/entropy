@@ -363,3 +363,10 @@ Medians:
 - The page could not be looked at: the local dev server was not running, and the public URL https://entropy-oxj9.onrender.com/ and its `/api/health` answered HTTP 502 ("Bad Gateway", Render page) on six attempts over about five minutes, 21:07–21:13 CET. Last successful public check by the reviewer: 15:55 CET.
 - The production start command boots in the reviewer's environment: `tsx server/index.ts` with `NODE_ENV=production` answered `/api/health` 200 after 0.5 s, about 155 MB resident memory. The 502 is therefore not reproduced locally; cause unknown, to be read from the Render dashboard (events and logs).
 - Q1–Q6 not visually verified yet.
+
+## 2026-12-18 21:45 CET · fifth look, Vercel deployment (reviewer)
+
+- https://entropy-ten-pied.vercel.app/ loads in live mode at 1,280 × 720. Render URL still 502 at this time; Vercel is the public demo.
+- Central bridge closed 3 min: first commit after 3.55 s, three commits, final forecast 41, hand-written reference 41. Third winner derived from the second (parent source shown). Model names on cards: `deepseek-v4p1-flash-1214…` and `glm-5p3`.
+- Q1–Q6 seen working: forecast lines drawn, HUD forecast equals the committed controller's, banner as a strip, "what changed" line on the card, reset button, layout at 1,280 × 720.
+- Open: a winner card's forecast changed from 37 to 41 after later commits; three cards labelled "winner"; Iron mine label missing and Assembly label cut off. Sent through `build/STEER.md` S1–S3.
