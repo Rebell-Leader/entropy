@@ -14,7 +14,7 @@ Dated entries. Facts and numbers only.
 | Runtime calls visible in Usage | not checked in this probe run | 2026-12-18 |
 | Organizer answers Q1–Q4 | Q2: the OpenAI-compatible API may be used by the app during the event (as reported by Airat; no written source saved yet). Q1, Q3, Q4 open. | 2026-12-18 |
 
-`npm run probe` table (key loaded from `.env`, never printed; B3/B4 used `max_tokens` adjusted from 2,500 to 4,000 after a 2,500-cap run hit the cap without content):
+`npm run probe` table (key loaded from `.env`, never printed; probe used `max_tokens` adjusted from 2,500 to 4,000 after a 2,500-cap run hit the cap without content; model-call `max_tokens` was later raised to 8,000 after the WP4 gate):
 
 ```text
 task             status model ttft_ms latency_ms prompt_tok out_tok tok_per_s note
@@ -196,3 +196,10 @@ exports after (forecast, horizon 2400): +54 winner vs +45 incumbent; total 96
 - `npm run check` green in a second environment (275 tests). `demo:headless`: incumbent 45, fixture proposals 50 / 52 / 53, `congestion.js` heuristic 54 and committed after generation 1. The heuristic competes unweakened and wins in fixture mode.
 - Sandbox: template literals rejected, shadow list built from the realm's globals, generator and async constructors disabled. Accepted.
 - Open: candidates are re-evaluated across generations (sent through `build/STEER.md`).
+
+## 2026-12-18 09:54 CET · WP4 steps 6–7 live proposal gate (obi)
+
+- HTTP `Provider` wired into `runSearchLoop` path; `npm run exp` started the local Hono server in live mode, requested 20 proposals (batches of 3, horizon 2,400, closure snapshot tick 2402), and evaluated every proposal through `NodeRolloutHost`.
+- Attempt 1 (`max_tokens` 4,000, original prompt): **3/20 passed (15.0%)**; 17 failures, all `no_code`; served models: `deepseek-v4p1-flash-1214-ultrafast` 17, `glm-5p3` 3. Diagnosis: the reasoning model spent all 4,000 completion tokens before emitting a code block.
+- Prompt/parameter changes: shortened the 15-rule contract, added `backup_guard.js` as a third example, added “keep reasoning brief”; raised model-call `max_tokens` 4,000 → 8,000; kept K=3 (probe showed 0 throttled 429s); prompt ~2,136 tokens. Snapshot updated.
+- Attempt 2 (same 20-proposal run): **20/20 passed (100.0%)**; rejections by rule X2–X8 all 0; served models: `deepseek-v4p1-flash-1214-ultrafast` 18, `glm-5p3` 2. Gate ≥ 50% passed.

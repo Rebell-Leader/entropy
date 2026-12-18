@@ -5,7 +5,7 @@ import { extractProposal } from './extract';
 import { buildSystemPrompt, buildUserPrompt, type PromptVariant } from './prompt';
 
 export const MAX_BODY_BYTES = 16 * 1024;
-export const MAX_TOKENS = 4000;
+export const MAX_TOKENS = 8000;
 const TEMPERATURE = 0.8;
 const ENDPOINT = 'https://api.fireworks.ai/inference/v1/chat/completions';
 

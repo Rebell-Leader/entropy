@@ -219,3 +219,12 @@
 - Tests first: new `tests/limits.test.ts` (4 tests): sliding window/reset and per-IP separation; daily budget record/reset; 30 calls allowed then 31st returns `fallback: 'rate_limit'`; live-mode zero budget returns fixture `fallback: 'budget'` without calling the network and response does not contain the test key. 294 tests total.
 - Note: `dist/` is not built yet (no `index.html` until WP5); no key is present in source or `.env.example`, and the fallback test asserts the response text does not contain the configured test key. `grep` of `dist/` will be run once the client build exists.
 - Failed: nothing failed; `npm run check` green (typecheck + 294 tests).
+
+## 2026-12-18 09:54 CET · obi · WP4 steps 6–7 live gate
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Built: `src/hosts/HttpProvider.ts` (POSTs Briefing, derived parentSource, rotating variant 1–3 and n to `/api/propose`, handles non-OK errors) exported from hosts; `tests/http-provider.test.ts` (2 tests); `experiments/exp.ts` (`npm run exp`: starts local server in live mode, builds closure Briefing, requests 20 proposals in batches of 3, evaluates each through `NodeRolloutHost` at horizon 2,400, classifies X2–X8 rejections and counts served models).
+- Gate attempt 1 (`max_tokens` 4,000, original prompt): 3/20 passed (15.0%); 17 failures all `no_code`; served models `deepseek-v4p1-flash-1214-ultrafast` 17, `glm-5p3` 3; reasoning model exhausted 4,000 completion tokens before code.
+- Prompt/parameter change: shortened 15-rule contract, added `backup_guard.js` third example, added brief-reasoning instruction, raised model-call `max_tokens` 4,000 → 8,000, kept K=3; updated prompt snapshot and tests.
+- Gate attempt 2: 20/20 passed (100.0%), zero rejections across X2–X8; served models `deepseek-v4p1-flash-1214-ultrafast` 18, `glm-5p3` 2. Numbers and rejection reasons recorded in `docs/decisions.md`.
+- Failed: attempt 1 failed gate due `no_code` token-cap exhaustion; fixed as above and reran. `npm run check` green (typecheck + 296 tests).

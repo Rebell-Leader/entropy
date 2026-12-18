@@ -52,8 +52,8 @@ describe('prompt builder (WP4 step 3)', () => {
     const first = buildSystemPrompt(splitRiverScenario);
     const second = buildSystemPrompt(splitRiverScenario);
     expect(first).toBe(second);
-    expect(first).toContain('1. Write plain JavaScript defining exactly one top-level function decide(obs)');
-    expect(first).toContain('15. DIAGNOSIS is at most 200 chars, EXPECT at most 120 chars');
+    expect(first).toContain('1. Return one plain JS top-level function decide(obs) { ... }');
+    expect(first).toContain('15. Keep reasoning brief; return the fenced js block. No block is rejected as no_code.');
     expect(first).toContain('| mine_iron | mine | mine_iron | 40 | - -> 2 iron_ore | 2 | 12 | 7 | yes |');
     expect(first).toContain('| cu | copper_ore | mine_copper -> refinery | 102 |');
     expect(first).toContain('type Obs = {');
@@ -61,6 +61,7 @@ describe('prompt builder (WP4 step 3)', () => {
     expect(first).toContain('Banned words');
     expect(first).toContain('Example controller: default.js');
     expect(first).toContain('Example controller: congestion.js');
+    expect(first).toContain('Example controller: backup_guard.js');
     expect(first).toContain('function decide(obs)');
   });
 

@@ -1,24 +1,24 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`prompt builder (WP4 step 3) > snapshots the system prompt 1`] = `
-"You are writing a controller function for the ENTROPY factory simulation.
+"You are writing one controller function for the ENTROPY factory simulation. Respond with only the required fenced js block and keep internal reasoning brief.
 
 Factory rules:
-1. Write plain JavaScript defining exactly one top-level function decide(obs) { ... }.
-2. No imports, no exports, no classes and no other top-level statements.
-3. decide is called every 10 ticks; its returned Settings stay in force until the next call.
-4. decide must be a pure function of obs: same obs in, same result out; no hidden state.
-5. Return a Settings object or a partial Settings object; unknown keys and unknown ids are faults.
-6. A throw or invalid result is a fault: the previous settings stay in force and controllerFaults increases.
-7. A controller can only choose Settings; it cannot move units, create items, change time or edit state.
-8. lanes: weight is an integer 0-10; minUnits is an integer >= 0 and sum(minUnits) <= fleet.
-9. backup.enabled and minBatteryPct (0-100): the backup mine runs iff enabled and batteryPct >= minBatteryPct.
-10. powerOrder lists machine ids; earlier machines get power first, missing machines are appended in scenario order.
-11. routing is "shortest" or "least_congested"; avoid lists crossing ids to route around.
-12. Source must be at most 8000 characters; template literals/backticks are rejected.
-13. The banned-word list below is rejected as whole words after stripping comments and string literals.
-14. Output exactly one \`\`\`js fenced block; its first two lines are DIAGNOSIS and EXPECT comments.
-15. DIAGNOSIS is at most 200 chars, EXPECT at most 120 chars; anything outside the first block is ignored.
+1. Return one plain JS top-level function decide(obs) { ... }; no imports, classes or other top-level statements.
+2. Pure function of obs: same obs in, same result out; no hidden state.
+3. Called every 10 ticks; returned Settings/partial stays in force until the next call.
+4. Only Settings may be chosen: lanes, powerOrder, backup, routing, avoid.
+5. Throw or invalid result = fault; previous settings stay and controllerFaults increases.
+6. lanes: integer weight 0-10; minUnits >= 0; sum(minUnits) <= fleet.
+7. backup runs iff enabled and batteryPct >= minBatteryPct (0-100); it draws extra power.
+8. powerOrder: earlier machines powered first; missing machines appended in scenario order.
+9. routing: "shortest" or "least_congested"; avoid lists crossing ids to add route cost.
+10. Controller cannot move units, create items, change time or edit state.
+11. Source <= 8000 chars; no backticks/template literals.
+12. Banned words below are rejected as whole words after stripping comments/strings.
+13. Output exactly one \`\`\`js block; first two lines are // DIAGNOSIS: ... and // EXPECT: ....
+14. DIAGNOSIS <= 200 chars, EXPECT <= 120 chars; anything outside the first block is ignored.
+15. Keep reasoning brief; return the fenced js block. No block is rejected as no_code.
 
 Scenario: split-river (version 1)
 Fleet: 12 haulers, cargoCap 4, startNode e_hub
@@ -126,6 +126,19 @@ function decide(obs) {
     backup: { enabled: centralBlocked && batteryOk, minBatteryPct: 55 },
     routing: centralBlocked ? 'least_congested' : 'shortest',
     avoid: southBlocked ? ['bridge_south'] : [],
+  };
+}
+\`\`\`
+
+Example controller: backup_guard.js
+\`\`\`js
+// DIAGNOSIS: backup copper mine drains the battery if left on through the night.
+// EXPECT: backup mine runs only when the battery is comfortably above the guard threshold.
+function decide(obs) {
+  var batteryPct = obs.batteryPct;
+  var backupEnabled = batteryPct > 60;
+  return {
+    backup: { enabled: backupEnabled, minBatteryPct: 55 },
   };
 }
 \`\`\`"

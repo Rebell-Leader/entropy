@@ -43,21 +43,21 @@ const BANNED_WORDS = [
 ];
 
 const FACTORY_RULES = [
-  'Write plain JavaScript defining exactly one top-level function decide(obs) { ... }.',
-  'No imports, no exports, no classes and no other top-level statements.',
-  'decide is called every 10 ticks; its returned Settings stay in force until the next call.',
-  'decide must be a pure function of obs: same obs in, same result out; no hidden state.',
-  'Return a Settings object or a partial Settings object; unknown keys and unknown ids are faults.',
-  'A throw or invalid result is a fault: the previous settings stay in force and controllerFaults increases.',
-  'A controller can only choose Settings; it cannot move units, create items, change time or edit state.',
-  'lanes: weight is an integer 0-10; minUnits is an integer >= 0 and sum(minUnits) <= fleet.',
-  'backup.enabled and minBatteryPct (0-100): the backup mine runs iff enabled and batteryPct >= minBatteryPct.',
-  'powerOrder lists machine ids; earlier machines get power first, missing machines are appended in scenario order.',
-  'routing is "shortest" or "least_congested"; avoid lists crossing ids to route around.',
-  'Source must be at most 8000 characters; template literals/backticks are rejected.',
-  'The banned-word list below is rejected as whole words after stripping comments and string literals.',
-  'Output exactly one ```js fenced block; its first two lines are DIAGNOSIS and EXPECT comments.',
-  'DIAGNOSIS is at most 200 chars, EXPECT at most 120 chars; anything outside the first block is ignored.',
+  'Return one plain JS top-level function decide(obs) { ... }; no imports, classes or other top-level statements.',
+  'Pure function of obs: same obs in, same result out; no hidden state.',
+  'Called every 10 ticks; returned Settings/partial stays in force until the next call.',
+  'Only Settings may be chosen: lanes, powerOrder, backup, routing, avoid.',
+  'Throw or invalid result = fault; previous settings stay and controllerFaults increases.',
+  'lanes: integer weight 0-10; minUnits >= 0; sum(minUnits) <= fleet.',
+  'backup runs iff enabled and batteryPct >= minBatteryPct (0-100); it draws extra power.',
+  'powerOrder: earlier machines powered first; missing machines appended in scenario order.',
+  'routing: "shortest" or "least_congested"; avoid lists crossing ids to add route cost.',
+  'Controller cannot move units, create items, change time or edit state.',
+  'Source <= 8000 chars; no backticks/template literals.',
+  'Banned words below are rejected as whole words after stripping comments/strings.',
+  'Output exactly one ```js block; first two lines are // DIAGNOSIS: ... and // EXPECT: ....',
+  'DIAGNOSIS <= 200 chars, EXPECT <= 120 chars; anything outside the first block is ignored.',
+  'Keep reasoning brief; return the fenced js block. No block is rejected as no_code.',
 ];
 
 export function buildSystemPrompt(scenario: Scenario): string {
@@ -98,9 +98,10 @@ export function buildSystemPrompt(scenario: Scenario): string {
 
   const defaultExample = fixtureSource('default.js');
   const congestionExample = fixtureSource('congestion.js');
+  const backupExample = fixtureSource('backup_guard.js');
 
   return [
-    'You are writing a controller function for the ENTROPY factory simulation.',
+    'You are writing one controller function for the ENTROPY factory simulation. Respond with only the required fenced js block and keep internal reasoning brief.',
     '',
     'Factory rules:',
     ...FACTORY_RULES.map((rule, index) => `${index + 1}. ${rule}`),
@@ -164,6 +165,11 @@ export function buildSystemPrompt(scenario: Scenario): string {
     'Example controller: congestion.js',
     '```js',
     congestionExample,
+    '```',
+    '',
+    'Example controller: backup_guard.js',
+    '```js',
+    backupExample,
     '```',
   ].join('\n');
 }
