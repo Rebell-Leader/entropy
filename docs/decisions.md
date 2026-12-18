@@ -356,3 +356,10 @@ Medians:
 - Open: forecast lines not actually drawn; HUD forecast (29) disagrees with the card (41 vs 32); Iron mine label missing, Assembly label hidden, right-edge labels clipped; no reset button. Sent through `build/STEER.md` Q1–Q6.
 - Hosting: free plan kept, cold start to be stated in the README (Airat's decision).
 - XR: optional 3-hour box on Saturday after the web polish, with a 90-minute gate; notes added to `build/WP7-extras.md`.
+
+## 2026-12-18 21:15 CET · check after Q1–Q6 (reviewer)
+
+- `npm run check` green in a second environment (see count in the reviewer's message of this time).
+- The page could not be looked at: the local dev server was not running, and the public URL https://entropy-oxj9.onrender.com/ and its `/api/health` answered HTTP 502 ("Bad Gateway", Render page) on six attempts over about five minutes, 21:07–21:13 CET. Last successful public check by the reviewer: 15:55 CET.
+- The production start command boots in the reviewer's environment: `tsx server/index.ts` with `NODE_ENV=production` answered `/api/health` 200 after 0.5 s, about 155 MB resident memory. The 502 is therefore not reproduced locally; cause unknown, to be read from the Render dashboard (events and logs).
+- Q1–Q6 not visually verified yet.
