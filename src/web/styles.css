@@ -622,6 +622,24 @@ body,
   color: #fbbf24;
 }
 
+@media (min-width: 1440px) {
+  .top-strip {
+    flex-wrap: nowrap;
+    gap: 10px;
+    font-size: 11px;
+    overflow: hidden;
+  }
+
+  .top-strip .tag {
+    font-size: 8px;
+    padding: 0 2px;
+  }
+
+  .top-strip .metric {
+    white-space: nowrap;
+  }
+}
+
 .scene-label {
   display: flex;
   flex-direction: row;
@@ -731,7 +749,7 @@ body,
 
 .live-chart {
   flex: 0 0 auto;
-  height: 88px;
+  height: 120px;
   background: #0a1623;
   border-top: 1px solid #1e3347;
   padding: 5px 14px 4px;

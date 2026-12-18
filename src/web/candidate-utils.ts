@@ -7,15 +7,21 @@ export function candidateModelLabel(candidate: Candidate): string {
   return '—';
 }
 
+export function exportsForecastLabel(
+  exports: number,
+  incumbentExports: number | null,
+): string {
+  if (incumbentExports === null) return String(exports);
+  const delta = exports - incumbentExports;
+  return `${exports} (${delta >= 0 ? '+' : ''}${delta} vs ${incumbentExports})`;
+}
+
 export function candidateForecastLabel(
   candidate: Candidate,
   incumbentExports: number | null,
 ): string {
   if (candidate.rollout === null) return '—';
-  const exports = candidate.rollout.exports;
-  if (incumbentExports === null) return String(exports);
-  const delta = exports - incumbentExports;
-  return `${exports} (${delta >= 0 ? '+' : ''}${delta} vs ${incumbentExports})`;
+  return exportsForecastLabel(candidate.rollout.exports, incumbentExports);
 }
 
 export function candidateReasonLabel(candidate: Candidate): string {

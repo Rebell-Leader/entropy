@@ -98,14 +98,14 @@ export function entityDisplayName(kind: 'crossing' | 'machine', id: string): str
 }
 
 export const MACHINE_LABEL_OFFSETS: Record<string, [number, number]> = {
-  mine_iron: [-1.3, -0.8],
+  mine_iron: [1.4, -0.8],
   smelter: [0, -1.1],
-  mine_copper: [-1.3, 0.8],
+  mine_copper: [1.3, 0.8],
   refinery: [-1.4, -0.8],
   mill: [-1.4, -0.8],
-  assembly: [-1.6, -1.0],
-  dock: [1.5, -1.0],
-  mine_backup: [1.3, -0.8],
+  assembly: [-1.7, -1.0],
+  dock: [-1.8, -1.1],
+  mine_backup: [-1.8, -0.9],
 };
 
 export const BRIDGE_LABEL_OFFSET: [number, number] = [0, -1.5];

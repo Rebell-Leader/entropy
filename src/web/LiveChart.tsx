@@ -6,7 +6,7 @@ import {
 import { useUiStore } from './store';
 
 const WIDTH = 1200;
-const HEIGHT = 64;
+const HEIGHT = 96;
 
 function toPoints(
   samples: ChartSample[],

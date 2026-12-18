@@ -6,11 +6,13 @@ import {
   CHART_SAMPLE_INTERVAL_TICKS,
   CHART_WINDOW_TICKS,
   ROLLING_WINDOW_TICKS,
+  buildForecastSeries,
   chartDomain,
   createChartTracker,
   formatExportsPerMinute,
   windowsToPerMinuteSamples,
 } from '../src/web/live-chart';
+import { exportsForecastLabel } from '../src/web/candidate-utils';
 import { FORECAST_HORIZON } from '../src/web/interventions';
 import {
   SCENE_PITCH_DEGREES,
@@ -67,6 +69,12 @@ describe('story on screen and scene readability (steer 2026-12-18 14:35)', () =>
     expect(formatExportsPerMinute(0.04)).toBe('0.0');
   });
 
+  it('labels a committed forecast against the running controller with one source', () => {
+    expect(exportsForecastLabel(41, 32)).toBe('41 (+9 vs 32)');
+    expect(exportsForecastLabel(29, 32)).toBe('29 (-3 vs 32)');
+    expect(exportsForecastLabel(41, null)).toBe('41');
+  });
+
   it('extends the chart to the right of now by 2,400 ticks', () => {
     expect(CHART_FORECAST_TICKS).toBe(2400);
     expect(chartDomain(5000)).toEqual({ startTick: 1400, endTick: 7400 });
@@ -83,22 +91,35 @@ describe('story on screen and scene readability (steer 2026-12-18 14:35)', () =>
     expect(samples[6]).toEqual({ tick: 3100, exportsPerMinute: 27 });
   });
 
+  it('builds a forecast series from the commit tick through commit + 2,400 ticks', () => {
+    const windows = Array.from({ length: 24 }, (_, index) => index + 1);
+    const series = buildForecastSeries(2400, windows, 11);
+    expect(series.length).toBe(25);
+    expect(series[0]).toEqual({ tick: 2400, exportsPerMinute: 11 });
+    expect(series[1]!.tick).toBe(2500);
+    expect(series[24]!.tick).toBe(4800);
+    expect(series[24]!.exportsPerMinute).toBe(
+      windows.slice(18, 24).reduce((total, value) => total + value, 0),
+    );
+    expect(CHART_FORECAST_TICKS).toBe(2400);
+  });
+
   it('records commit forecasts without and with the change from the commit tick', () => {
     const warm = fork(buildSplitRiverWarmStart(1));
     const tracker = createChartTracker(warm);
     const anchorRate = tracker.snapshot().samples[tracker.snapshot().samples.length - 1]!
       .exportsPerMinute;
     expect(tracker.addCommitForecast(2400, [1, 2, 3], [4, 5, 6])).toBe(true);
-    expect(tracker.addCommitForecast(2400, [1, 2, 3], [4, 5, 6])).toBe(false);
+    expect(tracker.addCommitForecast(2400, [2, 3, 4], [5, 6, 7])).toBe(true);
     const forecasts = tracker.snapshot().forecasts;
     expect(forecasts).toHaveLength(1);
     expect(forecasts[0]!.tick).toBe(2400);
     expect(forecasts[0]!.withoutChange[0]).toEqual({ tick: 2400, exportsPerMinute: anchorRate });
     expect(forecasts[0]!.withChange[0]).toEqual({ tick: 2400, exportsPerMinute: anchorRate });
-    expect(forecasts[0]!.withoutChange[1]!.exportsPerMinute).toBe(6);
-    expect(forecasts[0]!.withChange[1]!.exportsPerMinute).toBe(24);
-    expect(forecasts[0]!.withoutChange[2]!.exportsPerMinute).toBe(9);
-    expect(forecasts[0]!.withChange[2]!.exportsPerMinute).toBe(27);
+    expect(forecasts[0]!.withoutChange[1]!.exportsPerMinute).toBe(12);
+    expect(forecasts[0]!.withChange[1]!.exportsPerMinute).toBe(30);
+    expect(forecasts[0]!.withoutChange[2]!.exportsPerMinute).toBe(15);
+    expect(forecasts[0]!.withChange[2]!.exportsPerMinute).toBe(33);
   });
 
   it('records rolling exports per minute every 10 ticks and chart markers', () => {
@@ -134,6 +155,7 @@ describe('story on screen and scene readability (steer 2026-12-18 14:35)', () =>
   it('places machine and bridge labels without overlaps at the default zoom', () => {
     const positions = splitRiverScenario.machines.map((machine) => ({
       id: machine.id,
+      node: splitRiverScenario.nodes.find((candidate) => candidate.id === machine.node)!,
       position: machineLabelPosition(splitRiverScenario, machine.id)!,
     }));
     expect(positions).toHaveLength(8);
@@ -150,6 +172,12 @@ describe('story on screen and scene readability (steer 2026-12-18 14:35)', () =>
         );
         expect(distance).toBeGreaterThan(2.5);
       }
+    }
+    const ironMine = positions.find((entry) => entry.id === 'mine_iron')!;
+    expect(ironMine.position[0]).toBeGreaterThan(ironMine.node.x);
+    for (const id of ['assembly', 'dock', 'mine_backup']) {
+      const entry = positions.find((candidate) => candidate.id === id)!;
+      expect(entry.position[0]).toBeLessThan(entry.node.x);
     }
     const bridgePositions = splitRiverScenario.crossings.map((crossing) => ({
       id: crossing.id,

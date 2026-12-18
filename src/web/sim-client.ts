@@ -104,6 +104,18 @@ export async function startClientSim(options: StartClientSimOptions = {}): Promi
   return h;
 }
 
+export async function resetClientSim(): Promise<void> {
+  const providerLabel = useUiStore.getState().providerLabel;
+  const speed = useUiStore.getState().speed;
+  stopClientSim();
+  useUiStore.getState().setProviderLabel(providerLabel);
+  await startClientSim({
+    snapshot: buildSplitRiverWarmStart(1),
+    speed,
+  });
+  useUiStore.getState().setProviderLabel(providerLabel);
+}
+
 export function stopClientSim(): void {
   if (unsubscribe !== null) {
     unsubscribe();

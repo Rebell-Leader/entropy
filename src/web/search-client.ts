@@ -14,6 +14,7 @@ import { appendRunLog } from './run-log';
 import {
   getClientHost,
   getClientScenario,
+  getSimState,
   recordChartCommit,
   recordChartCommitForecast,
 } from './sim-client';
@@ -52,6 +53,21 @@ export async function runClientSearch(options: RunClientSearchOptions): Promise<
   useUiStore.getState().beginSearch(performance.now(), true);
   const live = await simHost.snapshot();
   const incumbent = resolveClientIncumbent(live.controllerId, scenario);
+  const incumbentForecast = await rolloutHost.evaluate({
+    snapshot: live,
+    controller: incumbent,
+    horizon: SEARCH_HORIZON,
+  });
+  if (incumbentForecast.ok) {
+    const store = useUiStore.getState();
+    store.setSearchState({
+      status: 'searching',
+      message: 'searching candidates…',
+      candidates: store.candidates,
+      incumbentExports: incumbentForecast.summary.exports,
+    });
+    store.setForecast(incumbentForecast.summary.exports);
+  }
   let latestState: WorldState = live;
   const pendingDiffs: { candidateId: string; controllerId: string; before: Settings }[] = [];
   let unsubscribeState: (() => void) | null = null;
@@ -156,6 +172,27 @@ function handleSearchLog(record: SearchLogRecord): void {
       committedAt: performance.now(),
       changes: null,
     });
+    store.setForecast(record.forecastExports);
+    const currentExports = getSimState()?.exports ?? 0;
+    store.setCommitForecast({
+      candidateId: record.candidateId,
+      forecastExports: record.forecastExports,
+      startTick: record.tick,
+      startExports: currentExports,
+      horizon: SEARCH_HORIZON,
+      actualExports: null,
+    });
+    const incumbentCandidate = store.candidates.find(
+      (entry) => entry.origin === 'incumbent',
+    );
+    if (candidate?.rollout !== null && candidate?.rollout !== undefined &&
+        incumbentCandidate?.rollout !== null && incumbentCandidate?.rollout !== undefined) {
+      recordChartCommitForecast(
+        record.tick,
+        incumbentCandidate.rollout.exportsByWindow,
+        candidate.rollout.exportsByWindow,
+      );
+    }
     recordChartCommit(record.tick);
   }
 }

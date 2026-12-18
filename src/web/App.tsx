@@ -39,6 +39,7 @@ import {
   getSimState,
   onEffectExpired,
   recordChartCommand,
+  resetClientSim,
   setClientSpeed,
 } from './sim-client';
 import { useUiStore, type SimSpeed } from './store';
@@ -182,6 +183,12 @@ export function App(): React.ReactElement {
 
   function handleCancel(): void {
     useUiStore.getState().setPreview(null);
+    useUiStore.getState().setMessage(null);
+  }
+
+  async function handleReset(): Promise<void> {
+    disposeSearchClient();
+    await resetClientSim();
     useUiStore.getState().setMessage(null);
   }
 
@@ -395,6 +402,9 @@ export function App(): React.ReactElement {
         </button>
         <button type="button" onClick={() => void replayClientRunLog()}>
           Replay log
+        </button>
+        <button type="button" onClick={() => void handleReset()}>
+          Reset factory
         </button>
         {replayMessage !== null ? (
           <span className={`replay-status replay-${replayStatus}`}>{replayMessage}</span>

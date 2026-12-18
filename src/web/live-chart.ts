@@ -77,6 +77,15 @@ export function windowsToPerMinuteSamples(
   return samples;
 }
 
+export function buildForecastSeries(
+  commitTick: number,
+  windows: number[],
+  anchorExportsPerMinute: number,
+): ChartSample[] {
+  const anchor: ChartSample = { tick: commitTick, exportsPerMinute: anchorExportsPerMinute };
+  return [anchor, ...windowsToPerMinuteSamples(windows, commitTick)];
+}
+
 interface CumulativePoint {
   tick: number;
   exports: number;
@@ -197,20 +206,22 @@ export function createChartTracker(initialState: WorldState): ChartTracker {
       withoutChangeWindows: number[],
       withChangeWindows: number[],
     ): boolean {
-      for (let i = 0; i < forecasts.length; i++) {
-        if (forecasts[i]!.tick === tick) return false;
-      }
       let anchorRate = 0;
       for (let i = 0; i < samples.length; i++) {
         if (samples[i]!.tick <= tick) anchorRate = samples[i]!.exportsPerMinute;
         else break;
       }
-      const anchor: ChartSample = { tick, exportsPerMinute: anchorRate };
-      forecasts.push({
+      const forecast: ChartForecast = {
         tick,
-        withoutChange: [anchor, ...windowsToPerMinuteSamples(withoutChangeWindows, tick)],
-        withChange: [anchor, ...windowsToPerMinuteSamples(withChangeWindows, tick)],
-      });
+        withoutChange: buildForecastSeries(tick, withoutChangeWindows, anchorRate),
+        withChange: buildForecastSeries(tick, withChangeWindows, anchorRate),
+      };
+      const existingIndex = forecasts.findIndex((entry) => entry.tick === tick);
+      if (existingIndex >= 0) {
+        forecasts[existingIndex] = forecast;
+      } else {
+        forecasts.push(forecast);
+      }
       forecasts.sort((a, b) => a.tick - b.tick);
       while (
         forecasts.length > 0 &&

@@ -5,6 +5,7 @@ import {
   candidateModelLabel,
   candidateReasonLabel,
   candidateTimingLabel,
+  exportsForecastLabel,
   sortCandidatesForTray,
   sparklinePoints,
 } from './candidate-utils';
@@ -108,6 +109,10 @@ export function CandidateTray(): React.ReactElement {
               commitForecast?.candidateId === candidate.id
                 ? commitForecast.actualExports
                 : null;
+            const committedForecast =
+              commitForecast?.candidateId === candidate.id
+                ? commitForecast.forecastExports
+                : null;
             return (
               <button
                 key={candidate.id}
@@ -141,6 +146,14 @@ export function CandidateTray(): React.ReactElement {
                   {actual !== null ? (
                     <span>
                       actual <strong>{actual}</strong> <span className="tag">live</span>
+                    </span>
+                  ) : committedForecast !== null ? (
+                    <span>
+                      forecast{' '}
+                      <strong>
+                        {exportsForecastLabel(committedForecast, incumbentExports)}
+                      </strong>{' '}
+                      <span className="tag">forecast</span>
                     </span>
                   ) : (
                     <span>

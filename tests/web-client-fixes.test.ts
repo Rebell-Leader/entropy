@@ -26,8 +26,11 @@ import {
 import { expiredEffects, effectsExpired } from '../src/web/effects';
 import { runClientSearch } from '../src/web/search-client';
 import {
+  getClientHost,
+  getSimState,
   onEffectExpired,
   recordChartCommitForecast,
+  resetClientSim,
   startClientSim,
   stepClientSim,
   stopClientSim,
@@ -275,6 +278,29 @@ describe('web client fixes (steer 2026-12-18 A)', () => {
     expect(forecasts[0]!.withChange[1]!.exportsPerMinute).toBe(12);
     expect(forecasts[0]!.withChange[2]!.exportsPerMinute).toBe(15);
     expect(forecasts[0]!.withChange[6]!.exportsPerMinute).toBe(27);
+    stopClientSim();
+  });
+
+  it('resets the factory to the warm start while keeping the provider label', async () => {
+    useUiStore.getState().reset();
+    useUiStore.getState().setProviderLabel('live');
+    await startClientSim({ snapshot: buildSplitRiverWarmStart(1), speed: 0 });
+    const host = getClientHost();
+    expect(host).not.toBeNull();
+    stepClientSim();
+    stepClientSim();
+    expect(getSimState()?.tick).toBe(2402);
+    useUiStore.getState().setCommitChanges({
+      candidateId: 'old',
+      changes: 'backup mine off → on',
+    });
+    await resetClientSim();
+    expect(getSimState()?.tick).toBe(2400);
+    expect(useUiStore.getState().providerLabel).toBe('live');
+    expect(useUiStore.getState().candidates).toEqual([]);
+    expect(useUiStore.getState().chartMarkers).toEqual([]);
+    expect(useUiStore.getState().chartForecasts).toEqual([]);
+    expect(useUiStore.getState().commitChanges).toBeNull();
     stopClientSim();
   });
 
