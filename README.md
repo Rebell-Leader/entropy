@@ -37,14 +37,16 @@ Worker scripts in production are served with `Content-Security-Policy: connect-s
 
 ## Deploy
 
-Live deployment: https://entropy-oxj9.onrender.com (single Render web service, live provider). The free host may take about a minute to wake after inactivity.
+Live deployment: https://entropy-ten-pied.vercel.app (Vercel static client plus Node serverless function, live provider). The site does not spin down; the API function cold-starts on the first request.
 
-The repository includes a single-process `Dockerfile` and a Render blueprint (`render.yaml`).
+`vercel.json` builds the client with Vite and bundles the API entry `server/vercel-entry.ts` into `api/[...path].js` via `npm run build:vercel`. The function serves `/api/health`, `/api/propose`, `/api/command`, `/api/transcribe`; static assets come from `dist/`.
 
-1. Create a Render Blueprint/Web Service from this repository (Docker runtime, health check `/api/health`).
-2. Set the secret `FIREWORKS_API_KEY` in Render; the blueprint sets `PROVIDER_DEFAULT=live`, `MODEL_RUNTIME=auto`, `REASONING_EFFORT=none`, `DAILY_TOKEN_BUDGET=3191400`, and `TRUST_PROXY=1`.
-3. Set the corresponding spend cap in the Fireworks account as the hard backstop. The in-memory daily token budget is the app-level cap.
+1. `npx vercel link` and set `FIREWORKS_API_KEY` (secret), `PROVIDER_DEFAULT=live`, `MODEL_RUNTIME=auto`, `REASONING_EFFORT=none`, `DAILY_TOKEN_BUDGET=3191400`, and `TRUST_PROXY=1` in the Vercel project.
+2. Set the corresponding spend cap in the Fireworks account as the hard backstop. The in-memory daily token budget is the app-level cap; on Vercel it is per function instance, so the account spend cap is the reliable limit.
+3. Deploy with `npx vercel --prod`.
 4. Verify the public HTTPS URL in a private window: no key is present on the client, `/api/health` reports the provider, and worker assets carry `Content-Security-Policy: connect-src 'none'`.
+
+The repository also includes a single-process `Dockerfile` and a Render blueprint (`render.yaml`) for container hosting with one shared in-memory budget.
 
 Local container check:
 
@@ -60,7 +62,7 @@ docker run --rm -p 3000:3000 -e PORT=3000 -e PROVIDER_DEFAULT=fixture entropy
 
 ## Measured results
 
-Public demo: https://entropy-oxj9.onrender.com (Render free plan; it may take about a minute to wake after inactivity).
+Public demo: https://entropy-ten-pied.vercel.app (Vercel; static site plus serverless API).
 
 Generality suite (`npm run exp -- --suite`, six disruptions, three model runs each; full details in `docs/decisions.md` and `experiments/out/`):
 

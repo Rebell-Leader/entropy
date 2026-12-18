@@ -37,4 +37,38 @@ describe('deployment hardening (WP6 step 1)', () => {
     expect(ignore).toContain('.env');
     expect(ignore).toContain('node_modules');
   });
+
+  it('ships a Vercel serverless API adapter and static build config without secrets', () => {
+    const handler = readFileSync(new URL('../server/vercel-entry.ts', import.meta.url), 'utf8');
+    expect(handler).toContain('getRequestListener');
+    expect(handler).toContain('serveStatic: false');
+    expect(handler).not.toMatch(/FIREWORKS_API_KEY\s*=/);
+
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+      scripts: Record<string, string>;
+    };
+    expect(pkg.scripts['build:vercel']).toContain('vite build --ssr server/vercel-entry.ts');
+    expect(pkg.scripts['build:vercel']).toContain("api/[...path].js");
+
+    const config = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8')) as {
+      buildCommand: string;
+      outputDirectory: string;
+      functions: Record<string, { maxDuration: number; includeFiles: string }>;
+      headers: { source: string; headers: { key: string; value: string }[] }[];
+    };
+    expect(config.buildCommand).toBe('npm run build:vercel');
+    expect(config.outputDirectory).toBe('dist');
+    expect(config.functions['api/[...path].js']?.maxDuration).toBe(60);
+    expect(config.functions['api/[...path].js']?.includeFiles).toBe('server/fixtures/**');
+    const csp = config.headers.find((entry) => entry.source === '/assets/(.*)');
+    expect(csp?.headers).toContainEqual({
+      key: 'Content-Security-Policy',
+      value: "connect-src 'none'",
+    });
+    expect(JSON.stringify(config)).not.toMatch(/FIREWORKS_API_KEY/);
+    const ignore = readFileSync(new URL('../.vercelignore', import.meta.url), 'utf8');
+    expect(ignore).toContain('.env');
+    expect(ignore).toContain('node_modules');
+    expect(ignore).not.toContain('api/*.js');
+  });
 });

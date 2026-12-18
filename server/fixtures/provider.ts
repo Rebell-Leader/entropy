@@ -45,7 +45,7 @@ export class FixtureProvider implements Provider {
 }
 
 function loadProposal(name: string): Proposal {
-  const code = readFileSync(new URL(`${name}.js`, PROPOSAL_DIR), 'utf8');
+  const code = readProposalSource(name);
   const diagnosis = matchHeader(code, 'DIAGNOSIS') ?? `fixture ${name}`;
   const expect = matchHeader(code, 'EXPECT') ?? `fixture ${name} output`;
   return {
@@ -53,6 +53,22 @@ function loadProposal(name: string): Proposal {
     diagnosis: diagnosis.slice(0, 200),
     expect: expect.slice(0, 120),
   };
+}
+
+function readProposalSource(name: string): string {
+  const bundled = new URL(`${name}.js`, PROPOSAL_DIR);
+  try {
+    return readFileSync(bundled, 'utf8');
+  } catch {
+    try {
+      return readFileSync(
+        new URL(`../server/fixtures/proposals/${name}.js`, import.meta.url),
+        'utf8',
+      );
+    } catch {
+      return readFileSync(`${process.cwd()}/server/fixtures/proposals/${name}.js`, 'utf8');
+    }
+  }
 }
 
 function matchHeader(source: string, key: string): string | null {

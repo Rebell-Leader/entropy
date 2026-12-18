@@ -205,7 +205,18 @@ export function buildUserPrompt(options: {
 }
 
 function fixtureSource(name: string): string {
-  return readFileSync(new URL(name, CONTROLLER_DIR), 'utf8').trim();
+  try {
+    return readFileSync(new URL(name, CONTROLLER_DIR), 'utf8').trim();
+  } catch {
+    try {
+      return readFileSync(
+        new URL(`../server/fixtures/controllers/${name}`, import.meta.url),
+        'utf8',
+      ).trim();
+    } catch {
+      return readFileSync(`${process.cwd()}/server/fixtures/controllers/${name}`, 'utf8').trim();
+    }
+  }
 }
 
 function scenarioSensors(scenario: Scenario): string[] {

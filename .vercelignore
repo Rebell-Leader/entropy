@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+node_modules
+dist
+api-build
+experiments/out
+build/logs
+build/.done

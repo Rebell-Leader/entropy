@@ -47,8 +47,10 @@ describe('README disclosure and measured results (steer 2026-12-18 P7/P8)', () =
     expect(readme).toContain('`glm-5p3`');
   });
 
-  it('names the public URL and the free-host wake time', () => {
-    expect(readme).toContain('https://entropy-oxj9.onrender.com');
-    expect(readme).toContain('may take about a minute to wake after inactivity');
+  it('names the public Vercel URL and deployment notes', () => {
+    expect(readme).toContain('https://entropy-ten-pied.vercel.app');
+    expect(readme).toContain('Vercel static client plus Node serverless function');
+    expect(readme).toContain('npm run build:vercel');
+    expect(readme).toContain('account spend cap is the reliable limit');
   });
 });

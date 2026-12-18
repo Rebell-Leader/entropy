@@ -34,6 +34,12 @@ describe('server (WP4 step 1)', () => {
     expect(await response.text()).toContain('function decide(obs)');
   });
 
+  it('can disable static serving for serverless adapters', async () => {
+    const app = createApp({ env: {}, distDir: 'server/fixtures', serveStatic: false });
+    expect((await app.request('/api/health')).status).toBe(200);
+    expect((await app.request('/controllers/default.js')).status).toBe(404);
+  });
+
   it('ships .env.example with the required runtime keys and no secret value', () => {
     const example = readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
     expect(example).toMatch(/^FIREWORKS_API_KEY=\s*$/m);

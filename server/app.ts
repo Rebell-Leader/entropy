@@ -41,6 +41,7 @@ export interface CreateAppOptions {
   env?: ServerEnv;
   distDir?: string;
   now?: () => number;
+  serveStatic?: boolean;
 }
 
 function parseDailyBudget(value: string | undefined): number {
@@ -243,7 +244,7 @@ export function createApp(options: CreateAppOptions = {}): Hono {
     }
   });
 
-  if (existsSync(distDir)) {
+  if (options.serveStatic !== false && existsSync(distDir)) {
     app.use('/*', serveStatic({ root: distDir }));
   }
 

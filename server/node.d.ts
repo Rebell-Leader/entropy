@@ -1,6 +1,7 @@
 declare const process: {
   env: Record<string, string | undefined>;
   argv: string[];
+  cwd(): string;
   loadEnvFile?(path?: string): void;
 };
 

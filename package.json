@@ -7,6 +7,7 @@
     "dev": "vite",
     "server": "tsx server/index.ts",
     "build": "vite build",
+    "build:vercel": "vite build && vite build --ssr server/vercel-entry.ts --outDir api-build --emptyOutDir && mkdir -p api && cp api-build/vercel-entry.js 'api/[...path].js' && rm -rf api-build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "npm run typecheck && npm run test",

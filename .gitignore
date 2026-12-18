@@ -1,5 +1,7 @@
 node_modules/
 dist/
+.vercel/
+api-build/
 .env
 .env.*
 !.env.example
@@ -8,3 +10,5 @@ build/.done/
 build/STOP
 build/BLOCKED.md
 experiments/out/
+.vercel
+.env*
