@@ -16,7 +16,7 @@ import type {
 } from '../contracts';
 import { PolicySchema } from '../contracts';
 import { defaultSettings, fork, hash, observe } from '../sim';
-import { rankRollouts } from './rank';
+import { compareRollouts, rankRollouts } from './rank';
 import { mutatePolicy, normalizePolicy } from './mutate';
 import { staticCheck } from './static-check';
 import { stripComments } from './source';
@@ -35,6 +35,7 @@ export type SearchLogRecord =
   | { type: 'checkpoint'; tick: number; hash: string; exports: number }
   | { type: 'search.generation'; tick: number; generation: number; candidateIds: string[] }
   | { type: 'candidate'; candidate: Candidate }
+  | { type: 'reference.evaluated'; exports: number | null; reason: string | null }
   | { type: 'controller.register'; id: string; controller: Controller }
   | {
       type: 'controller.commit';
@@ -67,6 +68,7 @@ export interface SearchLoopOptions {
   rolloutHost: RolloutHost;
   provider: Provider;
   heuristic: Controller;
+  heuristicMode?: 'candidate' | 'reference';
   incumbent?: Controller;
   horizon?: number;
   maxGenerations?: number;
@@ -90,6 +92,7 @@ export interface SearchResult {
   incumbent: { controller: Controller; rollout: RolloutSummary } | null;
   best: Candidate | null;
   referenceExports: number | null;
+  heuristicExports: number | null;
   commits: CommitInfo[];
   commit: CommitInfo | null;
   commitAttempt: {
@@ -118,6 +121,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
   const providerCalls = Math.max(1, options.providerCalls ?? 3);
   const mutationCount = Math.max(0, options.mutations ?? 8);
   const maxAttempts = Math.max(1, options.maxAttempts ?? 5);
+  const heuristicMode = options.heuristicMode ?? 'candidate';
   const logs: SearchLogRecord[] = [];
   const log = (record: SearchLogRecord): void => {
     logs.push(record);
@@ -201,6 +205,22 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
         if (referenceOutcome.ok) referenceExports = referenceOutcome.summary.exports;
       }
 
+      let heuristicExports: number | null = null;
+      if (heuristicMode === 'reference') {
+        const heuristicOutcome = await rolloutHost.evaluate({
+          snapshot: fork(s0),
+          controller: options.heuristic,
+          horizon,
+        });
+        await ensureRevision();
+        if (heuristicOutcome.ok) {
+          heuristicExports = heuristicOutcome.summary.exports;
+          log({ type: 'reference.evaluated', exports: heuristicExports, reason: null });
+        } else {
+          log({ type: 'reference.evaluated', exports: null, reason: heuristicOutcome.reason });
+        }
+      }
+
       const incumbentCandidate: Candidate = {
         id: `incumbent-${rev0}`,
         generation: 0,
@@ -215,12 +235,13 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
         expect: null,
         call: null,
       };
+      logCandidate(incumbentCandidate, log);
       const allCandidates: Candidate[] = [incumbentCandidate];
       const rejected: { name: string; reason: string }[] = [];
       const seenKeys = new Set<string>();
       const commits: CommitInfo[] = [];
       let noImprovementStreak = 0;
-      let lastBestCandidate: Candidate | null = null;
+      let bestValidCandidate: Candidate | null = null;
       let lastCommittedCandidate: Candidate | null = null;
       let lastCommitAttempt: SearchResult['commitAttempt'] = null;
       let completedGenerations = 0;
@@ -247,7 +268,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
           horizon,
           incumbentController,
           incumbentRollout,
-          lastBestCandidate,
+          bestValidCandidate,
           rejected,
           referenceExports,
         );
@@ -274,7 +295,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
               id: `g${generation}-model-${callIndex}-${proposalIndex}`,
               generation,
               origin: 'model',
-              parentId: lastBestCandidate?.id ?? null,
+              parentId: bestValidCandidate?.id ?? null,
               controller,
               faults: 0,
               status: 'pending',
@@ -295,10 +316,12 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
               candidate.status = 'stale';
               generated.push(candidate);
               allCandidates.push(candidate);
+              logCandidate(candidate, log);
               continue;
             }
             seenKeys.add(key);
             generated.push(candidate);
+            logCandidate(candidate, log);
           }
         }
 
@@ -309,16 +332,16 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
         if (incumbentController.kind === 'policy') {
           policyParents.push({ id: incumbentCandidate.id, controller: incumbentController });
         }
-        if (lastBestCandidate !== null && lastBestCandidate.controller.kind === 'policy') {
-          const bestKey = controllerKey(lastBestCandidate.controller, scenario);
+        if (bestValidCandidate !== null && bestValidCandidate.controller.kind === 'policy') {
+          const bestKey = controllerKey(bestValidCandidate.controller, scenario);
           if (
             policyParents.every(
               (parent) => controllerKey(parent.controller, scenario) !== bestKey,
             )
           ) {
             policyParents.push({
-              id: lastBestCandidate.id,
-              controller: lastBestCandidate.controller,
+              id: bestValidCandidate.id,
+              controller: bestValidCandidate.controller,
             });
           }
         }
@@ -353,35 +376,41 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
             candidate.status = 'stale';
             generated.push(candidate);
             allCandidates.push(candidate);
+            logCandidate(candidate, log);
             continue;
           }
           seenKeys.add(key);
           generated.push(candidate);
+          logCandidate(candidate, log);
         }
 
-        const heuristicController = options.heuristic;
-        const heuristicKey = controllerKey(heuristicController, scenario);
-        const heuristicCandidate: Candidate = {
-          id: `g${generation}-heuristic`,
-          generation,
-          origin: 'heuristic',
-          parentId: null,
-          controller: heuristicController,
-          faults: 0,
-          status: 'pending',
-          invalidReason: null,
-          rollout: null,
-          diagnosis: null,
-          expect: null,
-          call: null,
-        };
-        if (seenKeys.has(heuristicKey)) {
-          heuristicCandidate.status = 'stale';
-          generated.push(heuristicCandidate);
-          allCandidates.push(heuristicCandidate);
-        } else {
-          seenKeys.add(heuristicKey);
-          generated.push(heuristicCandidate);
+        if (heuristicMode === 'candidate') {
+          const heuristicController = options.heuristic;
+          const heuristicKey = controllerKey(heuristicController, scenario);
+          const heuristicCandidate: Candidate = {
+            id: `g${generation}-heuristic`,
+            generation,
+            origin: 'heuristic',
+            parentId: null,
+            controller: heuristicController,
+            faults: 0,
+            status: 'pending',
+            invalidReason: null,
+            rollout: null,
+            diagnosis: null,
+            expect: null,
+            call: null,
+          };
+          if (seenKeys.has(heuristicKey)) {
+            heuristicCandidate.status = 'stale';
+            generated.push(heuristicCandidate);
+            allCandidates.push(heuristicCandidate);
+            logCandidate(heuristicCandidate, log);
+          } else {
+            seenKeys.add(heuristicKey);
+            generated.push(heuristicCandidate);
+            logCandidate(heuristicCandidate, log);
+          }
         }
 
         log({
@@ -400,6 +429,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
             candidate.invalidReason = invalid;
             rejected.push({ name: candidate.id, reason: invalid });
             allCandidates.push(candidate);
+            logCandidate(candidate, log);
           } else {
             toEvaluate.push(candidate);
           }
@@ -439,6 +469,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
           }
           generationCandidates.push(candidate);
           allCandidates.push(candidate);
+          logCandidate(candidate, log);
         }
 
         const valid = generationCandidates.filter(
@@ -450,7 +481,15 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
                 valid.map((candidate) => ({ candidate, rollout: candidate.rollout! })),
               )[0]!.candidate
             : null;
-        lastBestCandidate = generationBest;
+        if (
+          generationBest !== null &&
+          generationBest.rollout !== null &&
+          (bestValidCandidate === null ||
+            bestValidCandidate.rollout === null ||
+            compareRollouts(generationBest.rollout, bestValidCandidate.rollout) < 0)
+        ) {
+          bestValidCandidate = generationBest;
+        }
         if (generationBest === null) {
           noImprovementStreak += 1;
           if (noImprovementStreak >= 2 || generation >= maxGenerations) break;
@@ -476,6 +515,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
           generationBest.status = 'invalid';
           generationBest.invalidReason = confirmReason;
           markOtherCandidates(generationCandidates, generationBest);
+          logCandidates(generationCandidates, log);
           noImprovementStreak += 1;
           if (noImprovementStreak >= 2 || generation >= maxGenerations) break;
           continue;
@@ -487,6 +527,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
               ? 'tie'
               : 'worse';
           markOtherCandidates(generationCandidates, generationBest);
+          logCandidates(generationCandidates, log);
           noImprovementStreak += 1;
           if (noImprovementStreak >= 2 || generation >= maxGenerations) break;
           continue;
@@ -499,7 +540,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
           generationBest.status = 'invalid';
           generationBest.invalidReason = registration.reason;
           markOtherCandidates(generationCandidates, generationBest);
-          logCandidates(allCandidates, log);
+          logCandidates(generationCandidates, log);
           return buildResult(
             'commit_rejected',
             registration.reason,
@@ -514,6 +555,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
             incumbentRollout,
             lastCommittedCandidate ?? generationBest,
             referenceExports,
+            heuristicExports,
             lastCommitAttempt,
             logs,
           );
@@ -544,7 +586,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
         if (!commitResult.ok) {
           if (commitResult.reason === 'stale_revision') generationBest.status = 'stale';
           markOtherCandidates(generationCandidates, generationBest);
-          logCandidates(allCandidates, log);
+          logCandidates(generationCandidates, log);
           log({
             type: 'controller.commit_rejected',
             tick: confirmSnapshot.tick,
@@ -565,6 +607,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
             incumbentRollout,
             lastCommittedCandidate ?? generationBest,
             referenceExports,
+            heuristicExports,
             commitAttempt,
             logs,
           );
@@ -572,6 +615,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
 
         generationBest.status = 'winner';
         markOtherCandidates(generationCandidates, generationBest);
+        logCandidates(generationCandidates, log);
         incumbentController = generationBest.controller;
         const commitInfo: CommitInfo = {
           controllerId,
@@ -593,12 +637,17 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
           forecastExports: winnerConfirm.summary.exports,
         });
         incumbentRollout = winnerConfirm.summary;
-        lastBestCandidate = generationBest;
+        if (
+          bestValidCandidate === null ||
+          bestValidCandidate.rollout === null ||
+          compareRollouts(winnerConfirm.summary, bestValidCandidate.rollout) < 0
+        ) {
+          bestValidCandidate = generationBest;
+        }
         noImprovementStreak = 0;
         if (generation >= maxGenerations) break;
       }
 
-      logCandidates(allCandidates, log);
       return buildResult(
         commits.length > 0 ? 'committed' : 'no_improvement',
         null,
@@ -611,8 +660,9 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
         allCandidates,
         incumbentController,
         incumbentRollout,
-        lastCommittedCandidate ?? lastBestCandidate,
+        lastCommittedCandidate ?? bestValidCandidate,
         referenceExports,
+        heuristicExports,
         lastCommitAttempt,
         logs,
       );
@@ -655,6 +705,7 @@ function emptyResult(
     incumbent: null,
     best: null,
     referenceExports: null,
+    heuristicExports: null,
     commits: [],
     commit: null,
     commitAttempt: null,
@@ -676,6 +727,7 @@ function buildResult(
   incumbentRollout: RolloutSummary,
   best: Candidate | null,
   referenceExports: number,
+  heuristicExports: number | null,
   commitAttempt: SearchResult['commitAttempt'],
   logs: SearchLogRecord[],
 ): SearchResult {
@@ -692,6 +744,7 @@ function buildResult(
     incumbent: { controller: incumbentController, rollout: incumbentRollout },
     best,
     referenceExports,
+    heuristicExports,
     commits,
     commit: commits.length > 0 ? commits[commits.length - 1]! : null,
     commitAttempt,
@@ -699,12 +752,16 @@ function buildResult(
   };
 }
 
+function logCandidate(candidate: Candidate, log: (record: SearchLogRecord) => void): void {
+  log({ type: 'candidate', candidate: structuredClone(candidate) });
+}
+
 function logCandidates(
   candidates: Candidate[],
   log: (record: SearchLogRecord) => void,
 ): void {
   for (let i = 0; i < candidates.length; i++) {
-    log({ type: 'candidate', candidate: candidates[i]! });
+    logCandidate(candidates[i]!, log);
   }
 }
 

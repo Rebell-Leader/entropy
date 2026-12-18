@@ -222,6 +222,84 @@ describe('search loop (WP3 step 6)', () => {
     rolloutHost.dispose();
   });
 
+  it('evaluates the heuristic as a one-time reference in reference mode and streams candidates', async () => {
+    const host = new MemorySimHost(splitRiverScenario, closedWorld());
+    const rolloutHost = new NodeRolloutHost(splitRiverScenario);
+    const result = await runSearchLoop({
+      scenario: splitRiverScenario,
+      simHost: host,
+      rolloutHost,
+      provider: new FixtureProvider({ delayMs: 0 }),
+      heuristic: congestionHeuristic,
+      heuristicMode: 'reference',
+      horizon: 2400,
+      maxGenerations: 1,
+      providerCalls: 3,
+      mutations: 0,
+    });
+
+    expect(result.heuristicExports).not.toBeNull();
+    expect(result.heuristicExports!).toBeGreaterThan(result.referenceExports ?? 0);
+    expect(result.candidates.some((candidate) => candidate.origin === 'heuristic')).toBe(false);
+    expect(result.commit?.candidateId).toBe('g1-model-2-0');
+    expect(
+      result.logs.filter((record) => record.type === 'reference.evaluated').length,
+    ).toBe(1);
+    const modelLogs = result.logs.filter(
+      (record) => record.type === 'candidate' && record.candidate.id === 'g1-model-2-0',
+    );
+    const statuses = modelLogs.map((record) =>
+      record.type === 'candidate' ? record.candidate.status : '',
+    );
+    expect(statuses[0]).toBe('pending');
+    expect(statuses).toContain('evaluated');
+    expect(statuses[statuses.length - 1]).toBe('winner');
+    rolloutHost.dispose();
+  });
+
+  it('keeps the best valid candidate as the parent across generations', async () => {
+    const host = new MemorySimHost(splitRiverScenario, closedWorld());
+    const rolloutHost = new NodeRolloutHost(splitRiverScenario);
+    const base = new FixtureProvider({
+      delayMs: 0,
+      proposals: ['night-power', 'backup-first', 'backup-first'],
+    });
+    const briefings: Briefing[] = [];
+    const provider: Provider = {
+      id: 'fixture',
+      async propose(briefing, n, signal) {
+        briefings.push(briefing);
+        return base.propose(briefing, n, signal);
+      },
+    };
+    const result = await runSearchLoop({
+      scenario: splitRiverScenario,
+      simHost: host,
+      rolloutHost,
+      provider,
+      heuristic: { kind: 'code', code: 'function decide(obs) { return {}; }' },
+      horizon: 2400,
+      maxGenerations: 3,
+      providerCalls: 1,
+      mutations: 0,
+    });
+
+    expect(result.commits.length).toBe(1);
+    expect(result.commit?.candidateId).toBe('g1-model-0-0');
+    expect(result.generations).toBe(3);
+    const g2 = result.candidates.find((candidate) => candidate.id === 'g2-model-0-0');
+    const g3 = result.candidates.find((candidate) => candidate.id === 'g3-model-0-0');
+    expect(g2?.parentId).toBe('g1-model-0-0');
+    expect(g3?.parentId).toBe('g1-model-0-0');
+    expect(briefings.length).toBe(3);
+    const g1Controller = result.candidates.find(
+      (candidate) => candidate.id === 'g1-model-0-0',
+    )?.controller;
+    expect(briefings[1]?.best?.controller).toEqual(g1Controller);
+    expect(briefings[2]?.best?.controller).toEqual(g1Controller);
+    rolloutHost.dispose();
+  });
+
   it('returns aborted when the external signal is already aborted', async () => {
     const host = new MemorySimHost(splitRiverScenario, closedWorld());
     const rolloutHost = new NodeRolloutHost(splitRiverScenario);

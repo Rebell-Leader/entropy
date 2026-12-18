@@ -6,6 +6,7 @@ import { mutatePolicy } from '../src/search';
 import { buildSplitRiverWarmStart, splitRiverScenario } from '../src/scenarios/split-river';
 import { applyCommand, defaultSettings, fork, observe, tick } from '../src/sim';
 import { createApp, type ServerEnv } from '../server/app';
+import { runSuite } from './suite';
 
 const HORIZON = 2400;
 const PHYSICS = { aetherite: null };
@@ -144,6 +145,10 @@ function summaryLine(
 }
 
 async function main(): Promise<void> {
+  if (process.argv.includes('--suite')) {
+    await runSuite();
+    return;
+  }
   const env = loadEnv();
   const envCount = Number.parseInt(process.env.EXP_PROPOSALS ?? '', 10);
   const totalProposals =

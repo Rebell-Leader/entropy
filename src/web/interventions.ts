@@ -1,6 +1,7 @@
 import type { PlayerCommand, Scenario, WorldState } from '../contracts';
 import { LocalRolloutHost } from '../hosts/LocalRolloutHost';
 import { applyCommand, defaultSettings, fork } from '../sim';
+import { entityDisplayName } from './scene-utils';
 
 export const FORECAST_HORIZON = 1200;
 
@@ -20,16 +21,17 @@ export function presetsFor(scenario: Scenario, selected: SelectedEntity): Interv
   if (selected.kind === 'crossing') {
     const crossing = scenario.crossings.find((candidate) => candidate.id === selected.id);
     const id = crossing?.id ?? selected.id;
+    const name = entityDisplayName('crossing', id);
     return [
       {
         id: 'close-600',
-        label: `Close ${id} · 60 s`,
+        label: `Close ${name} · 60 s`,
         description: 'Close this crossing for 600 ticks and watch the queue and forecast.',
         command: { kind: 'close_crossing', target: id, durationTicks: 600 },
       },
       {
         id: 'close-1800',
-        label: `Close ${id} · 3 min`,
+        label: `Close ${name} · 3 min`,
         description: 'Long closure: 1,800 ticks.',
         command: { kind: 'close_crossing', target: id, durationTicks: 1800 },
       },
@@ -43,16 +45,17 @@ export function presetsFor(scenario: Scenario, selected: SelectedEntity): Interv
   }
   const machine = scenario.machines.find((candidate) => candidate.id === selected.id);
   const id = machine?.id ?? selected.id;
+  const name = entityDisplayName('machine', id);
   return [
     {
       id: 'slow-2',
-      label: `Slow ${id} · x2 · 30 s`,
+      label: `Slow ${name} · x2 · 30 s`,
       description: 'Halve this machine speed for 300 ticks.',
       command: { kind: 'slow_machine', target: id, factor: 2, durationTicks: 300 },
     },
     {
       id: 'slow-4',
-      label: `Slow ${id} · x4 · 30 s`,
+      label: `Slow ${name} · x4 · 30 s`,
       description: 'Quarter this machine speed for 300 ticks.',
       command: { kind: 'slow_machine', target: id, factor: 4, durationTicks: 300 },
     },

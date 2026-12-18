@@ -3,10 +3,18 @@ import { LocalSimHost } from '../hosts/LocalSimHost';
 import { WorkerSimHost } from '../hosts/WorkerSimHost';
 import { buildSplitRiverWarmStart, splitRiverScenario } from '../scenarios/split-river';
 import { defaultSettings, hash } from '../sim';
+import {
+  defaultPolicyController,
+  registerClientController,
+} from './controller-registry';
+import { effectsExpired } from './effects';
 import { appendRunLog, resetRunLog } from './run-log';
 import { useUiStore, type SimSpeed } from './store';
 
+export type EffectExpiredListener = (state: WorldState) => void;
+
 let host: SimHost | null = null;
+const effectExpiredListeners: EffectExpiredListener[] = [];
 let scenario: Scenario = splitRiverScenario;
 let previous: WorldState | null = null;
 let latest: WorldState | null = null;
@@ -48,12 +56,17 @@ export async function startClientSim(options: StartClientSimOptions = {}): Promi
   const speed = options.speed ?? 1;
   h.setSpeed(speed);
   unsubscribe = h.onState((state) => {
+    const previousState = latest;
     previous = latest;
     latest = state;
     lastUpdateAt = performance.now();
     useUiStore.getState().setTick(state.tick);
     useUiStore.getState().updateForecastActual(state.tick, state.exports);
     appendCheckpointIfNeeded(state);
+    if (previousState !== null && effectsExpired(previousState, state)) {
+      const listeners = effectExpiredListeners.slice();
+      for (let i = 0; i < listeners.length; i++) listeners[i]!(state);
+    }
     const forecast = useUiStore.getState().commitForecast;
     if (
       forecast !== null &&
@@ -71,15 +84,9 @@ export async function startClientSim(options: StartClientSimOptions = {}): Promi
   });
   const snapshot = options.snapshot ?? buildSplitRiverWarmStart(seed);
   await h.start({ scenarioId: scenario.id, seed, snapshot });
-  await h.register('default', {
-    kind: 'policy',
-    policy: {
-      v: 1,
-      name: 'default',
-      base: defaultSettings(scenario),
-      rules: [],
-    },
-  });
+  const defaultController = defaultPolicyController(scenario);
+  await h.register('default', defaultController);
+  registerClientController('default', defaultController);
   latest = await h.snapshot();
   previous = latest;
   lastUpdateAt = performance.now();
@@ -105,6 +112,14 @@ export function stopClientSim(): void {
   lastCheckpointTick = -1;
   lastActualCandidateId = null;
   useUiStore.getState().reset();
+}
+
+export function onEffectExpired(listener: EffectExpiredListener): () => void {
+  effectExpiredListeners.push(listener);
+  return () => {
+    const index = effectExpiredListeners.indexOf(listener);
+    if (index >= 0) effectExpiredListeners.splice(index, 1);
+  };
 }
 
 export function getSimState(): WorldState | null {

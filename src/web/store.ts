@@ -34,6 +34,9 @@ interface UiState {
   message: string | null;
   searchStatus: SearchStatus;
   searchMessage: string | null;
+  searchStartedAt: number | null;
+  referenceMode: boolean;
+  heuristicReferenceExports: number | null;
   candidates: Candidate[];
   incumbentExports: number | null;
   selectedCandidateId: string | null;
@@ -56,6 +59,9 @@ interface UiState {
     candidates: Candidate[];
     incumbentExports: number | null;
   }) => void;
+  beginSearch: (at: number, referenceMode: boolean) => void;
+  upsertCandidate: (candidate: Candidate) => void;
+  setHeuristicReference: (exports: number | null) => void;
   selectCandidate: (id: string | null) => void;
   markCommandAccepted: (at: number) => void;
   setTimeToFix: (seconds: number) => void;
@@ -77,6 +83,9 @@ export const useUiStore = create<UiState>((set, get) => ({
   message: null,
   searchStatus: 'idle',
   searchMessage: null,
+  searchStartedAt: null,
+  referenceMode: false,
+  heuristicReferenceExports: null,
   candidates: [],
   incumbentExports: null,
   selectedCandidateId: null,
@@ -101,6 +110,30 @@ export const useUiStore = create<UiState>((set, get) => ({
       candidates,
       incumbentExports,
     }),
+  beginSearch: (at, referenceMode) =>
+    set({
+      searchStatus: 'searching',
+      searchMessage: 'searching candidates…',
+      searchStartedAt: at,
+      referenceMode,
+      heuristicReferenceExports: null,
+      candidates: [],
+      incumbentExports: null,
+      selectedCandidateId: null,
+    }),
+  upsertCandidate: (candidate) => {
+    const current = get().candidates;
+    const index = current.findIndex((entry) => entry.id === candidate.id);
+    const next = current.slice();
+    if (index >= 0) next[index] = candidate;
+    else next.push(candidate);
+    const incumbentExports =
+      candidate.origin === 'incumbent' && candidate.rollout !== null
+        ? candidate.rollout.exports
+        : get().incumbentExports;
+    set({ candidates: next, incumbentExports });
+  },
+  setHeuristicReference: (heuristicReferenceExports) => set({ heuristicReferenceExports }),
   selectCandidate: (selectedCandidateId) => set({ selectedCandidateId }),
   markCommandAccepted: (at) =>
     set({
@@ -134,6 +167,9 @@ export const useUiStore = create<UiState>((set, get) => ({
       message: null,
       searchStatus: 'idle',
       searchMessage: null,
+      searchStartedAt: null,
+      referenceMode: false,
+      heuristicReferenceExports: null,
       candidates: [],
       incumbentExports: null,
       selectedCandidateId: null,

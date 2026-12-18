@@ -82,6 +82,40 @@ describe('HttpProvider (WP4 step 6)', () => {
     expect((bodies[0]!.briefing as { scenarioId: string }).scenarioId).toBe('split-river');
   });
 
+  it('calls the global fetch without binding it as a method', async () => {
+    const originalFetch = globalThis.fetch;
+    const calls: string[] = [];
+    globalThis.fetch = function guardedFetch(
+      this: unknown,
+      input: RequestInfo | URL,
+    ): Promise<Response> {
+      if (this !== undefined && this !== globalThis) {
+        throw new TypeError('Illegal invocation');
+      }
+      calls.push(String(input));
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            proposals: [],
+            provider: 'fixture',
+            model: 'fixture',
+            ttftMs: 0,
+            latencyMs: 0,
+            usage: { prompt: 0, cached: 0, completion: 0 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    } as typeof fetch;
+    try {
+      const provider = new HttpProvider({ baseUrl: 'http://example.test', id: 'http' });
+      await provider.propose(baseBriefing, 1, new AbortController().signal);
+      expect(calls).toEqual(['http://example.test/api/propose']);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   it('throws on a non-OK HTTP response', async () => {
     const provider = new HttpProvider({
       baseUrl: 'http://example.test',

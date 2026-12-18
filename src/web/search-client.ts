@@ -1,15 +1,23 @@
-import type { Controller } from '../contracts';
+import type { Provider, RolloutHost, Scenario, SimHost } from '../contracts';
 import { HttpProvider } from '../hosts/HttpProvider';
 import { LocalRolloutHost } from '../hosts/LocalRolloutHost';
 import { WorkerRolloutHost } from '../hosts/WorkerRolloutHost';
-import { runSearchLoop, type SearchResult } from '../search';
-import { defaultSettings } from '../sim';
+import {
+  runSearchLoop,
+  type SearchLogRecord,
+  type SearchResult,
+} from '../search';
+import { registerClientController, resolveClientIncumbent } from './controller-registry';
 import { congestionSource } from './fixtures';
 import { appendRunLog } from './run-log';
 import { getClientHost, getClientScenario } from './sim-client';
 import { useUiStore } from './store';
 
-const SEARCH_HORIZON = 2400;
+export const SEARCH_HORIZON = 2400;
+export const SEARCH_MAX_GENERATIONS = 5;
+export const SEARCH_PROVIDER_CALLS = 3;
+export const SEARCH_MUTATIONS = 8;
+
 let activeAbort: AbortController | null = null;
 let rolloutHost: WorkerRolloutHost | LocalRolloutHost | null = null;
 
@@ -23,16 +31,67 @@ function getRolloutHost(): WorkerRolloutHost | LocalRolloutHost {
   return rolloutHost;
 }
 
-function defaultIncumbent(scenario: ReturnType<typeof getClientScenario>): Controller {
-  return {
-    kind: 'policy',
-    policy: {
-      v: 1,
-      name: 'default',
-      base: defaultSettings(scenario),
-      rules: [],
+export interface RunClientSearchOptions {
+  scenario: Scenario;
+  simHost: SimHost;
+  rolloutHost: RolloutHost;
+  provider: Provider;
+  signal?: AbortSignal;
+  onLog?: (record: SearchLogRecord) => void;
+}
+
+export async function runClientSearch(options: RunClientSearchOptions): Promise<SearchResult> {
+  const { scenario, simHost, rolloutHost, provider, signal } = options;
+  useUiStore.getState().beginSearch(performance.now(), true);
+  const live = await simHost.snapshot();
+  const incumbent = resolveClientIncumbent(live.controllerId, scenario);
+  const result = await runSearchLoop({
+    scenario,
+    simHost,
+    rolloutHost,
+    provider,
+    heuristic: { kind: 'code', code: congestionSource },
+    heuristicMode: 'reference',
+    incumbent,
+    horizon: SEARCH_HORIZON,
+    maxGenerations: SEARCH_MAX_GENERATIONS,
+    providerCalls: SEARCH_PROVIDER_CALLS,
+    mutations: SEARCH_MUTATIONS,
+    signal,
+    onLog: (record) => {
+      handleSearchLog(record);
+      options.onLog?.(record);
     },
-  };
+  });
+  if (signal?.aborted) return result;
+  updateSearchResult(result);
+  return result;
+}
+
+function handleSearchLog(record: SearchLogRecord): void {
+  if (
+    record.type === 'search.generation' ||
+    record.type === 'candidate' ||
+    record.type === 'reference.evaluated' ||
+    record.type === 'controller.register' ||
+    record.type === 'controller.commit' ||
+    record.type === 'controller.commit_rejected'
+  ) {
+    appendRunLog(record as unknown as { type: string; [key: string]: unknown });
+  }
+  if (record.type === 'candidate') {
+    useUiStore.getState().upsertCandidate(record.candidate);
+  } else if (record.type === 'reference.evaluated') {
+    useUiStore.getState().setHeuristicReference(record.exports);
+  } else if (record.type === 'controller.register') {
+    registerClientController(record.id, record.controller);
+  } else if (record.type === 'controller.commit') {
+    const store = useUiStore.getState();
+    if (store.timeToFixSeconds === null) {
+      const acceptedAt = store.lastCommandAt ?? store.searchStartedAt ?? performance.now();
+      store.setTimeToFix(Math.max(0, (performance.now() - acceptedAt) / 1000));
+    }
+  }
 }
 
 export async function triggerClientSearch(): Promise<void> {
@@ -42,54 +101,23 @@ export async function triggerClientSearch(): Promise<void> {
   const abort = new AbortController();
   activeAbort = abort;
   const scenario = getClientScenario();
-  useUiStore.getState().setSearchState({
-    status: 'searching',
-    message: 'searching candidates…',
-    candidates: useUiStore.getState().candidates,
-    incumbentExports: useUiStore.getState().incumbentExports,
-  });
 
   try {
-    const result = await runSearchLoop({
+    await runClientSearch({
       scenario,
       simHost,
       rolloutHost: getRolloutHost(),
       provider: new HttpProvider({ baseUrl: '', id: 'http' }),
-      heuristic: { kind: 'code', code: congestionSource },
-      incumbent: defaultIncumbent(scenario),
-      horizon: SEARCH_HORIZON,
-      maxGenerations: 3,
-      providerCalls: 3,
-      mutations: 8,
       signal: abort.signal,
-      onLog: (record) => {
-        if (
-          record.type === 'search.generation' ||
-          record.type === 'candidate' ||
-          record.type === 'controller.register' ||
-          record.type === 'controller.commit' ||
-          record.type === 'controller.commit_rejected'
-        ) {
-          appendRunLog(record as unknown as { type: string; [key: string]: unknown });
-        }
-        if (record.type === 'controller.commit') {
-          const store = useUiStore.getState();
-          if (store.timeToFixSeconds === null) {
-            const acceptedAt = store.lastCommandAt ?? performance.now();
-            store.setTimeToFix(Math.max(0, (performance.now() - acceptedAt) / 1000));
-          }
-        }
-      },
     });
-    if (abort.signal.aborted) return;
-    updateSearchResult(result);
   } catch (error) {
     if (abort.signal.aborted) return;
-    useUiStore.getState().setSearchState({
+    const store = useUiStore.getState();
+    store.setSearchState({
       status: 'error',
       message: `search failed: ${error instanceof Error ? error.message : String(error)}`,
-      candidates: useUiStore.getState().candidates,
-      incumbentExports: useUiStore.getState().incumbentExports,
+      candidates: store.candidates,
+      incumbentExports: store.incumbentExports,
     });
   }
 }
@@ -101,7 +129,11 @@ function updateSearchResult(result: SearchResult): void {
       : result.status === 'commit_rejected' || result.status === 'stale'
         ? 'error'
         : 'done';
-  const incumbentExports = result.incumbent?.rollout?.exports ?? null;
+  const initialIncumbent = result.candidates.find(
+    (candidate) => candidate.origin === 'incumbent',
+  );
+  const incumbentExports =
+    initialIncumbent?.rollout?.exports ?? result.incumbent?.rollout?.exports ?? null;
   useUiStore.getState().setSearchState({
     status,
     message:
@@ -111,6 +143,9 @@ function updateSearchResult(result: SearchResult): void {
     candidates: result.candidates,
     incumbentExports,
   });
+  if (result.heuristicExports !== null) {
+    useUiStore.getState().setHeuristicReference(result.heuristicExports);
+  }
   const store = useUiStore.getState();
   const ids = new Set(result.candidates.map((candidate) => candidate.id));
   if (store.selectedCandidateId === null || !ids.has(store.selectedCandidateId)) {

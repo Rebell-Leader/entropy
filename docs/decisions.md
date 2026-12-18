@@ -11,7 +11,7 @@ Dated entries. Facts and numbers only.
 | Time to first token / tokens per second | B3 stream 60-line JS: TTFT 894 ms, 1633.4 tok/s decode (1375 ms latency, 53 prompt / 787 completion tokens) | 2026-12-18 |
 | Three parallel calls | all HTTP 200, 0 throttled 429; max latency 3583 ms; TTFT 810/937/810 ms; 1422.3/1327.1/1331.2 tok/s | 2026-12-18 |
 | Explicit Ultra-fast id | not tested in WP4 step2 (B2–B4 only) | 2026-12-18 |
-| Runtime calls visible in Usage | not checked in this probe run | 2026-12-18 |
+| Runtime calls visible in Usage | Yes. As reported by Airat from the dashboard on 2026-12-18 midday: about 275M tokens through the CLI and 979k on the API key, all covered by the subscription. | 2026-12-18 |
 | Organizer answers Q1–Q4 | Q2: the OpenAI-compatible API may be used by the app during the event (as reported by Airat; no written source saved yet). Q1, Q3, Q4 open. | 2026-12-18 |
 
 `npm run probe` table (key loaded from `.env`, never printed; probe used `max_tokens` adjusted from 2,500 to 4,000 after a 2,500-cap run hit the cap without content; model-call `max_tokens` was later raised to 8,000 after the WP4 gate):
@@ -263,3 +263,67 @@ Full loop live (`npm run demo:headless -- --live`, K=3, 3 generations, heuristic
 - Not yet measured: forecast exports of live controllers against the incumbent (45) and the heuristic (54), latency and tokens per proposal, cost against the plan. Sent through `build/STEER.md` item A.
 - Server: client-supplied `parentSource` reaches the prompt unchecked; `x-forwarded-for` trusted from any client; daily token default likely too low. Sent through items B and C.
 - Milestone "live code via auto" reached headless on Friday 09:54, planned for Saturday 14:00. The client (WP5) is now the critical path.
+
+## 2026-12-18 13:20 CET · review of WP5 and of the live quality run (reviewer)
+
+- `npm run check` green in a second environment (317 tests); `vite build` succeeds (main bundle 1.3 MB, 362 kB gzip). Page not yet seen rendered by the reviewer.
+- Reading of the 10:07 numbers: a controller written by `auto` in about 1.2 s recovers 8 of the 9 exports the hand-written heuristic recovers (53 vs 54, incumbent 45) and beats mutation-only search in equal time (50–51). It exceeded the heuristic in 2 of 20 single proposals and once in six full-loop runs. The model does not yet beat a person who wrote rules for this exact disruption.
+- Consequence for the page: the hand-written controller becomes a labeled reference, not a candidate, otherwise it is always the first commit. Consequence for evidence: the claim to test is generality across disruptions nobody wrote rules for (suite in `build/STEER.md` item B).
+- Client findings: search incumbent is always the default policy; candidates reach the tray only when the search ends. Sent through `build/STEER.md` item A.
+
+## 2026-12-18 13:45 CET · first look at the page (reviewer, built-in browser at localhost:5173)
+
+- Page loads, factory runs, presets and preview work, closing the central bridge is accepted and shown (red bridge, south queue 6).
+- Blocking: search fails in the browser with "Failed to execute 'fetch' on 'Window': Illegal invocation" (unbound `fetch` in `HttpProvider`). No test ran in a browser, so WP5 step 5 "end to end in the browser" was not actually met.
+- 3D scene is not readable yet (no labels, roads, cargo or status; haulers nearly invisible). The 2D debug view is clearer. Scene spec sent through `build/STEER.md` section V.
+- Server was in fixture mode during this look.
+
+## 2026-12-18 13:19 CET · generality suite (first recorded run, before any prompt tuning)
+
+- Command: `npm run exp -- --suite`. Results: `experiments/out/2026-12-18T12-19-49-955Z-suite.json` and `experiments/out/2026-12-18T12-19-49-955Z-suite.md`.
+- Each disruption applied from the Split River warm start (seed 1), horizon 2,400, then two ticks before the search snapshot.
+- Arms: default controller; `congestion.js`; mutation-only policy search for the same wall-clock budget as the mean of the 3 model runs for that disruption (local rollout host); model loop with `heuristicMode: 'reference'`, K=3, up to 5 generations, stop after 2 generations without improvement, 8 policy mutations per generation, 3 runs per disruption.
+- Forecast exports = final committed controller's confirm forecast on the disruption snapshot (or the incumbent default rollout when no commit occurred). Seconds are measured from search start to `controller.commit`; calls and completion tokens are per model run from the HTTP provider; served models are as reported by the API. Key was loaded from `.env` only and never printed or written to results.
+
+| Disruption | Default | congestion.js | Mutation-only (equal wall) | Model (3 runs) |
+|---|---:|---:|---:|---|
+| central bridge closed 600 | 45 | 54 | 51 (14.6s) | 54 / 54 / 55 |
+| south bridge closed 600 | 56 | 57 | 59 (14.4s) | 58 / 58 / 58 |
+| both bridges closed 300 | 50 | 53 | 55 (11.1s) | 54 / 52 / 55 |
+| cut_power firm 50% for 1200 | 53 | 53 | 55 (18.8s) | 57 / 56 / 56 |
+| slow_loaded_units factor 3 for 900 | 44 | 46 | 52 (8.1s) | 51 / 51 / 51 |
+| slow_machine refinery factor 3 for 900 | 44 | 44 | 47 (14.5s) | 47 / 47 / 47 |
+
+Model arm details:
+
+| Disruption | Run | Forecast | First commit | Best commit | Wall | Calls | Completion tokens | Served models |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| central bridge closed 600 | 1 | 54 | 7.74s | 18.50s | 24.23s | 12 | 6746 | deepseek-v4p1-flash-1214-ultrafast, glm-5p3 |
+| central bridge closed 600 | 2 | 54 | 2.10s | 2.10s | 5.74s | 9 | 3649 | deepseek-v4p1-flash-1214-ultrafast |
+| central bridge closed 600 | 3 | 55 | 6.32s | 9.83s | 13.96s | 15 | 7963 | deepseek-v4p1-flash-1214-ultrafast, glm-5p3 |
+| south bridge closed 600 | 1 | 58 | 2.10s | 2.10s | 11.84s | 9 | 4503 | deepseek-v4p1-flash-1214-ultrafast, glm-5p3 |
+| south bridge closed 600 | 2 | 58 | 5.58s | 5.58s | 16.67s | 9 | 4263 | deepseek-v4p1-flash-1214-ultrafast, glm-5p3 |
+| south bridge closed 600 | 3 | 58 | 5.51s | 5.51s | 14.55s | 9 | 4557 | deepseek-v4p1-flash-1214-ultrafast, glm-5p3 |
+| both bridges closed 300 | 1 | 54 | 2.34s | 2.34s | 6.83s | 9 | 3836 | deepseek-v4p1-flash-1214-ultrafast |
+| both bridges closed 300 | 2 | 52 | 6.40s | 6.40s | 15.16s | 9 | 4271 | deepseek-v4p1-flash-1214-ultrafast, glm-5p3 |
+| both bridges closed 300 | 3 | 55 | 2.05s | 2.05s | 11.44s | 9 | 3978 | deepseek-v4p1-flash-1214-ultrafast, glm-5p3 |
+| cut_power firm 50% for 1200 | 1 | 57 | 2.14s | 12.31s | 30.72s | 12 | 6743 | deepseek-v4p1-flash-1214-ultrafast, glm-5p3 |
+| cut_power firm 50% for 1200 | 2 | 56 | 8.65s | 8.65s | 12.32s | 9 | 4742 | deepseek-v4p1-flash-1214-ultrafast, glm-5p3 |
+| cut_power firm 50% for 1200 | 3 | 56 | 8.15s | 9.85s | 13.47s | 12 | 6114 | deepseek-v4p1-flash-1214-ultrafast, glm-5p3 |
+| slow_loaded_units factor 3 for 900 | 1 | 51 | 2.17s | 2.17s | 9.79s | 9 | 4197 | deepseek-v4p1-flash-1214-ultrafast, glm-5p3 |
+| slow_loaded_units factor 3 for 900 | 2 | 51 | 2.10s | 2.10s | 8.78s | 9 | 3784 | deepseek-v4p1-flash-1214-ultrafast, glm-5p3 |
+| slow_loaded_units factor 3 for 900 | 3 | 51 | 2.11s | 2.11s | 5.79s | 9 | 4310 | deepseek-v4p1-flash-1214-ultrafast |
+| slow_machine refinery factor 3 for 900 | 1 | 47 | 6.78s | 10.36s | 20.61s | 15 | 9576 | deepseek-v4p1-flash-1214-ultrafast, glm-5p3 |
+| slow_machine refinery factor 3 for 900 | 2 | 47 | 1.99s | 4.08s | 7.91s | 12 | 5745 | deepseek-v4p1-flash-1214-ultrafast |
+| slow_machine refinery factor 3 for 900 | 3 | 47 | 6.17s | 7.91s | 14.97s | 12 | 5299 | deepseek-v4p1-flash-1214-ultrafast, glm-5p3 |
+
+Medians:
+
+| Disruption | Model median forecast | Model median first commit | Model median best commit | Model median completion tokens | Mutation-only forecast |
+|---|---:|---:|---:|---:|---:|
+| central bridge closed 600 | 54 | 6.32s | 9.83s | 6746 | 51 |
+| south bridge closed 600 | 58 | 5.51s | 5.51s | 4503 | 59 |
+| both bridges closed 300 | 54 | 2.34s | 2.34s | 3978 | 55 |
+| cut_power firm 50% for 1200 | 56 | 8.15s | 9.85s | 6114 | 55 |
+| slow_loaded_units factor 3 for 900 | 51 | 2.11s | 2.11s | 4197 | 52 |
+| slow_machine refinery factor 3 for 900 | 47 | 6.17s | 7.91s | 5745 | 47 |

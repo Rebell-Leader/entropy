@@ -1,20 +1,53 @@
-import { memo, useMemo, useRef } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Html, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
-import type { Scenario } from '../contracts';
-import { getClientScenario, getSimInterpolation, getSimState } from './sim-client';
+import type { Scenario, WorldState } from '../contracts';
 import {
   cargoColor,
+  crossingDisplayName,
   gridToWorld,
   interpolatedUnitPosition,
+  itemColor,
+  machineDisplayName,
+  machineKindColor,
   machineStatusColor,
+  unitHeading,
 } from './scene-utils';
+import { getClientScenario, getSimInterpolation, getSimState } from './sim-client';
 import { useUiStore } from './store';
 
 const MAX_HAULERS = 128;
+const MAP_CENTER: [number, number, number] = [16, 0, 12];
+
+function nodeWorld(scenario: Scenario, nodeId: string): [number, number] | null {
+  const node = scenario.nodes.find((candidate) => candidate.id === nodeId);
+  if (node === undefined) return null;
+  return gridToWorld(scenario, node.x, node.y);
+}
+
+function linkTransform(
+  scenario: Scenario,
+  fromId: string,
+  toId: string,
+): { x: number; z: number; length: number; rotation: number } | null {
+  const from = nodeWorld(scenario, fromId);
+  const to = nodeWorld(scenario, toId);
+  if (from === null || to === null) return null;
+  const dx = to[0] - from[0];
+  const dz = to[1] - from[1];
+  return {
+    x: (from[0] + to[0]) / 2,
+    z: (from[1] + to[1]) / 2,
+    length: Math.hypot(dx, dz),
+    rotation: -Math.atan2(dz, dx),
+  };
+}
 
 interface BridgeSpec {
   id: string;
+  from: [number, number];
+  to: [number, number];
   x: number;
   z: number;
   length: number;
@@ -28,78 +61,195 @@ function bridgeSpecs(scenario: Scenario): BridgeSpec[] {
     if (edgeId === undefined) continue;
     const edge = scenario.edges.find((candidate) => candidate.id === edgeId);
     if (edge === undefined) continue;
-    const from = scenario.nodes.find((candidate) => candidate.id === edge.from);
-    const to = scenario.nodes.find((candidate) => candidate.id === edge.to);
-    if (from === undefined || to === undefined) continue;
-    const [ax, az] = gridToWorld(scenario, from.x, from.y);
-    const [bx, bz] = gridToWorld(scenario, to.x, to.y);
-    const dx = bx - ax;
-    const dz = bz - az;
+    const from = nodeWorld(scenario, edge.from);
+    const to = nodeWorld(scenario, edge.to);
+    const transform = linkTransform(scenario, edge.from, edge.to);
+    if (from === null || to === null || transform === null) continue;
     specs.push({
       id: crossing.id,
-      x: (ax + bx) / 2,
-      z: (az + bz) / 2,
-      length: Math.hypot(dx, dz) + 0.4,
-      rotation: -Math.atan2(dz, dx),
+      from,
+      to,
+      x: transform.x,
+      z: transform.z,
+      length: transform.length + 0.4,
+      rotation: transform.rotation,
     });
   }
   return specs;
 }
 
+interface RoadSpec {
+  key: string;
+  x: number;
+  z: number;
+  length: number;
+  rotation: number;
+}
+
+function roadSpecs(scenario: Scenario): RoadSpec[] {
+  const specs: RoadSpec[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < scenario.edges.length; i++) {
+    const edge = scenario.edges[i]!;
+    const key = [edge.from, edge.to].sort().join('|');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const transform = linkTransform(scenario, edge.from, edge.to);
+    if (transform === null) continue;
+    specs.push({ key, ...transform });
+  }
+  return specs;
+}
+
+function CameraRig(): null {
+  const camera = useThree((state) => state.camera);
+  const size = useThree((state) => state.size);
+  useEffect(() => {
+    const orthographic = camera as THREE.OrthographicCamera;
+    orthographic.left = -size.width / 2;
+    orthographic.right = size.width / 2;
+    orthographic.top = size.height / 2;
+    orthographic.bottom = -size.height / 2;
+    orthographic.position.set(46, 34, 42);
+    orthographic.up.set(0, 1, 0);
+    orthographic.lookAt(MAP_CENTER[0], MAP_CENTER[1], MAP_CENTER[2]);
+    const right = new THREE.Vector3(1, 0, -1).normalize();
+    const corners = [
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(32, 0, 0),
+      new THREE.Vector3(0, 0, 24),
+      new THREE.Vector3(32, 0, 24),
+    ];
+    let min = Number.POSITIVE_INFINITY;
+    let max = Number.NEGATIVE_INFINITY;
+    for (const corner of corners) {
+      const projected = corner.dot(right);
+      min = Math.min(min, projected);
+      max = Math.max(max, projected);
+    }
+    const worldWidth = Math.max(1, max - min);
+    orthographic.zoom = (size.width * 0.9) / worldWidth;
+    orthographic.near = 0.1;
+    orthographic.far = 300;
+    orthographic.updateProjectionMatrix();
+  }, [camera, size.width, size.height]);
+  return null;
+}
+
 export function FactoryScene(): React.ReactElement {
   return (
     <Canvas
+      orthographic
       dpr={[1, 2]}
-      camera={{ position: [0, 23, 19], fov: 45, near: 0.1, far: 120 }}
+      camera={{ position: [46, 34, 42], zoom: 18, near: 0.1, far: 300 }}
       onCreated={({ camera }) => {
-        camera.lookAt(0, 0, 0);
+        camera.lookAt(MAP_CENTER[0], MAP_CENTER[1], MAP_CENTER[2]);
       }}
     >
-      <color attach="background" args={['#08121c']} />
-      <fog attach="fog" args={['#08121c', 38, 80]} />
-      <ambientLight intensity={1.1} />
-      <directionalLight position={[12, 22, 8]} intensity={2.1} />
-      <directionalLight position={[-14, 10, -10]} intensity={0.5} color="#7dd3fc" />
+      <color attach="background" args={['#0b1016']} />
+      <CameraRig />
+      <OrbitControls
+        makeDefault
+        target={MAP_CENTER}
+        enableRotate={false}
+        enablePan={false}
+        enableZoom
+        minZoom={4}
+        maxZoom={160}
+      />
       <SceneContent />
     </Canvas>
   );
 }
 
+function GridLines({ scenario }: { scenario: Scenario }): React.ReactElement {
+  const geometry = useMemo(() => {
+    const points: number[] = [];
+    for (let x = 0; x <= scenario.grid.w; x++) {
+      points.push(x, 0, 0, x, 0, scenario.grid.h);
+    }
+    for (let z = 0; z <= scenario.grid.h; z++) {
+      points.push(0, 0, z, scenario.grid.w, 0, z);
+    }
+    const buffer = new THREE.BufferGeometry();
+    buffer.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    return buffer;
+  }, [scenario]);
+  return (
+    <lineSegments geometry={geometry} position={[0, 0.005, 0]}>
+      <lineBasicMaterial color="#2b323a" transparent opacity={0.35} />
+    </lineSegments>
+  );
+}
+
 function SceneContent(): React.ReactElement {
-  useUiStore((state) => state.tick);
+  const tick = useUiStore((state) => state.tick);
   const selectedEntity = useUiStore((state) => state.selectedEntity);
   const selectEntity = useUiStore((state) => state.selectEntity);
   const scenario = getClientScenario();
   const state = getSimState();
+  const isDay = state === null ? true : tick % scenario.day.lengthTicks < scenario.day.lightTicks;
+  const roads = useMemo(() => roadSpecs(scenario), [scenario]);
   const bridges = useMemo(() => bridgeSpecs(scenario), [scenario]);
 
   return (
     <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.06, 0]} receiveShadow>
+      <ambientLight intensity={isDay ? 1.1 : 0.66} />
+      <directionalLight position={[44, 52, 34]} intensity={isDay ? 2.0 : 1.2} />
+      <directionalLight position={[10, 20, 44]} intensity={0.45} color="#93c5fd" />
+
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[16, -0.02, 12]} receiveShadow>
         <planeGeometry args={[scenario.grid.w, scenario.grid.h]} />
-        <meshStandardMaterial color="#0d2a20" roughness={0.95} />
+        <meshStandardMaterial color="#1b1f24" roughness={0.95} />
+      </mesh>
+      <GridLines scenario={scenario} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[15.5, 0.01, 12]}>
+        <planeGeometry args={[1, scenario.grid.h]} />
+        <meshStandardMaterial color="#1d4ed8" roughness={0.35} metalness={0.15} />
       </mesh>
 
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, 0]}>
-        <planeGeometry args={[2, scenario.grid.h]} />
-        <meshStandardMaterial
-          color="#12456b"
-          roughness={0.25}
-          metalness={0.25}
-          emissive="#08243a"
-          emissiveIntensity={0.5}
-        />
-      </mesh>
+      {roads.map((road) => (
+        <mesh
+          key={road.key}
+          position={[road.x, 0.025, road.z]}
+          rotation={[0, road.rotation, 0]}
+        >
+          <boxGeometry args={[road.length, 0.04, 0.5]} />
+          <meshStandardMaterial color="#3a4149" roughness={0.9} />
+        </mesh>
+      ))}
+
+      {scenario.belts.map((belt, index) => {
+        const transform = linkTransform(scenario, belt.from, belt.to);
+        if (transform === null) return null;
+        return (
+          <mesh
+            key={`belt-${index}`}
+            position={[transform.x, 0.07, transform.z]}
+            rotation={[0, transform.rotation, 0]}
+          >
+            <boxGeometry args={[transform.length, 0.05, 0.35]} />
+            <meshStandardMaterial color="#f97316" emissive="#7c2d12" emissiveIntensity={0.3} />
+          </mesh>
+        );
+      })}
 
       {bridges.map((bridge) => {
         const crossingIndex = scenario.crossings.findIndex((c) => c.id === bridge.id);
         const open = state === null || state.crossingOpen[crossingIndex] !== false;
+        const effect = state?.effects.find(
+          (entry) => entry.kind === 'close_crossing' && entry.target === bridge.id,
+        );
+        const secondsLeft =
+          effect === undefined || state === null
+            ? 0
+            : Math.max(0, Math.ceil((effect.untilTick - state.tick) / 10));
         const selected =
           selectedEntity.kind === 'crossing' && selectedEntity.id === bridge.id;
         return (
           <group
             key={bridge.id}
-            position={[bridge.x, 0.12, bridge.z]}
+            position={[bridge.x, 0.1, bridge.z]}
             rotation={[0, bridge.rotation, 0]}
           >
             <mesh
@@ -108,103 +258,245 @@ function SceneContent(): React.ReactElement {
                 selectEntity({ kind: 'crossing', id: bridge.id });
               }}
             >
-              <boxGeometry args={[bridge.length, 0.12, 0.62]} />
+              <boxGeometry args={[bridge.length, 0.08, 0.7]} />
               <meshStandardMaterial
-                color={open ? '#94a3b8' : '#ef4444'}
+                color={open ? '#9aa3ad' : '#ef4444'}
                 emissive={open ? '#000000' : '#7f1d1d'}
-                emissiveIntensity={open ? 0 : 0.8}
-                roughness={0.7}
+                emissiveIntensity={open ? 0 : 0.7}
+                roughness={0.65}
               />
             </mesh>
+            {!open ? (
+              <>
+                <mesh position={[bridge.length / 2 - 0.15, 0.38, 0]}>
+                  <boxGeometry args={[0.25, 0.9, 1.0]} />
+                  <meshStandardMaterial color="#b91c1c" />
+                </mesh>
+                <mesh position={[-bridge.length / 2 + 0.15, 0.38, 0]}>
+                  <boxGeometry args={[0.25, 0.9, 1.0]} />
+                  <meshStandardMaterial color="#b91c1c" />
+                </mesh>
+              </>
+            ) : null}
             {selected ? (
-              <mesh position={[0, 0.1, 0]}>
-                <boxGeometry args={[bridge.length + 0.18, 0.16, 0.74]} />
+              <mesh position={[0, 0.08, 0]}>
+                <boxGeometry args={[bridge.length + 0.2, 0.12, 0.86]} />
                 <meshBasicMaterial color="#fbbf24" wireframe />
               </mesh>
             ) : null}
+            <Html position={[0, 0.75, 0]} center pointerEvents="none" zIndexRange={[10, 0]}>
+              <div className={`scene-label bridge-label ${open ? '' : 'bridge-closed'}`}>
+                <strong>{crossingDisplayName(bridge.id)}</strong>
+                {!open ? <span>{secondsLeft}s left</span> : null}
+              </div>
+            </Html>
           </group>
         );
       })}
 
       {scenario.machines.map((def, index) => {
-        const node = scenario.nodes.find((candidate) => candidate.id === def.node);
-        if (node === undefined) return null;
-        const [x, z] = gridToWorld(scenario, node.x, node.y);
+        const position = nodeWorld(scenario, def.node);
+        if (position === null) return null;
+        const [x, z] = position;
         const machine = state?.machines[index];
         const status = machine?.status ?? (def.startsEnabled ? 'starved' : 'disabled');
-        const color = machineStatusColor(status);
-        const height = def.kind === 'dock' ? 0.5 : def.kind === 'assembly' ? 0.95 : 0.72;
-        const powered = status === 'running';
+        const disabled = status === 'disabled';
         const selected =
           selectedEntity.kind === 'machine' && selectedEntity.id === def.id;
+        const inputs =
+          machine?.in ?? def.inputs.map((entry) => ({ item: entry.item, stock: 0, reserved: 0 }));
+        const outputs =
+          machine?.out ?? def.outputs.map((entry) => ({ item: entry.item, stock: 0, reserved: 0 }));
+        const lightColor = machineStatusColor(status);
         return (
           <group key={def.id} position={[x, 0, z]}>
             <mesh
-              position={[0, height / 2, 0]}
+              position={[0, 0.6, 0]}
               onClick={(event) => {
                 event.stopPropagation();
                 selectEntity({ kind: 'machine', id: def.id });
               }}
             >
-              <boxGeometry args={[0.92, height, 0.92]} />
+              <boxGeometry args={[2, 1.2, 2]} />
               <meshStandardMaterial
-                color={color}
-                emissive={color}
-                emissiveIntensity={powered ? 0.35 : 0.05}
-                roughness={0.55}
+                color={machineKindColor(def.kind)}
+                roughness={0.6}
                 metalness={0.15}
+                transparent={disabled}
+                opacity={disabled ? 0.4 : 1}
               />
             </mesh>
+            <mesh position={[0, 1.32, 0]}>
+              <boxGeometry args={[0.4, 0.18, 0.4]} />
+              <meshStandardMaterial
+                color={lightColor}
+                emissive={lightColor}
+                emissiveIntensity={status === 'running' ? 0.9 : status === 'unpowered' ? 0 : 0.55}
+                transparent={disabled}
+                opacity={disabled ? 0.4 : 1}
+              />
+            </mesh>
+            {inputs.map((buffer, bufferIndex) => {
+              const ratio = Math.min(1, buffer.stock / Math.max(1, def.bufferCap));
+              const height = Math.max(0.01, ratio * 1.4);
+              const offset = (bufferIndex - (inputs.length - 1) / 2) * 0.32;
+              return (
+                <group key={`in-${buffer.item}-${bufferIndex}`} position={[-1.35, 0, offset]}>
+                  <mesh position={[0, 0.8, 0]}>
+                    <boxGeometry args={[0.18, 1.4, 0.22]} />
+                    <meshStandardMaterial color="#1e293b" transparent opacity={0.75} />
+                  </mesh>
+                  <mesh position={[0, 0.1 + height / 2, 0]}>
+                    <boxGeometry args={[0.2, height, 0.24]} />
+                    <meshStandardMaterial color={itemColor(buffer.item)} />
+                  </mesh>
+                </group>
+              );
+            })}
+            {outputs.map((buffer, bufferIndex) => {
+              const ratio = Math.min(1, buffer.stock / Math.max(1, def.bufferCap));
+              const height = Math.max(0.01, ratio * 1.4);
+              const offset = (bufferIndex - (outputs.length - 1) / 2) * 0.32;
+              return (
+                <group key={`out-${buffer.item}-${bufferIndex}`} position={[1.35, 0, offset]}>
+                  <mesh position={[0, 0.8, 0]}>
+                    <boxGeometry args={[0.18, 1.4, 0.22]} />
+                    <meshStandardMaterial color="#1e293b" transparent opacity={0.75} />
+                  </mesh>
+                  <mesh position={[0, 0.1 + height / 2, 0]}>
+                    <boxGeometry args={[0.2, height, 0.24]} />
+                    <meshStandardMaterial color={itemColor(buffer.item)} />
+                  </mesh>
+                </group>
+              );
+            })}
             {selected ? (
-              <mesh position={[0, height + 0.12, 0]}>
-                <boxGeometry args={[1.08, 0.08, 1.08]} />
+              <mesh position={[0, 1.5, 0]}>
+                <boxGeometry args={[2.2, 0.08, 2.2]} />
                 <meshBasicMaterial color="#fbbf24" />
               </mesh>
             ) : null}
+            <Html position={[0, 2.05, 0]} center pointerEvents="none" zIndexRange={[10, 0]}>
+              <div className={`scene-label machine-label status-${status}`}>
+                <strong>{machineDisplayName(def.id)}</strong>
+                <span>{status}</span>
+              </div>
+            </Html>
           </group>
         );
       })}
 
       <Haulers />
+      <ExportBursts />
     </group>
   );
 }
 
 const Haulers = memo(function Haulers(): React.ReactElement {
-  const meshRef = useRef<THREE.InstancedMesh | null>(null);
+  const bodyRef = useRef<THREE.InstancedMesh | null>(null);
+  const cargoRef = useRef<THREE.InstancedMesh | null>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const color = useMemo(() => new THREE.Color(), []);
 
   useFrame(() => {
-    const mesh = meshRef.current;
-    if (mesh === null) return;
+    const bodyMesh = bodyRef.current;
+    const cargoMesh = cargoRef.current;
+    if (bodyMesh === null || cargoMesh === null) return;
     const scenario = getClientScenario();
     const { previous, latest, alpha } = getSimInterpolation();
     if (latest === null) {
-      mesh.count = 0;
+      bodyMesh.count = 0;
+      cargoMesh.count = 0;
       return;
     }
     const count = Math.min(latest.units.length, MAX_HAULERS);
-    mesh.count = count;
+    bodyMesh.count = count;
+    cargoMesh.count = count;
     for (let i = 0; i < count; i++) {
       const unit = latest.units[i]!;
       const position = interpolatedUnitPosition(scenario, previous, latest, unit, alpha);
-      dummy.position.set(position.x, 0.24, position.z);
-      dummy.rotation.set(0, 0, 0);
+      const heading = unitHeading(scenario, latest, unit);
+      dummy.position.set(position.x, 0.3, position.z);
+      dummy.rotation.set(0, heading, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-      color.set(cargoColor(unit.cargo?.item ?? null));
-      mesh.setColorAt(i, color);
+      bodyMesh.setMatrixAt(i, dummy.matrix);
+
+      if (unit.cargo !== null) {
+        dummy.position.set(position.x, 0.78, position.z);
+        dummy.rotation.set(0, heading, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        cargoMesh.setMatrixAt(i, dummy.matrix);
+        color.set(itemColor(unit.cargo.item));
+        cargoMesh.setColorAt(i, color);
+      } else {
+        dummy.position.set(position.x, 0.78, position.z);
+        dummy.rotation.set(0, heading, 0);
+        dummy.scale.set(0, 0, 0);
+        dummy.updateMatrix();
+        cargoMesh.setMatrixAt(i, dummy.matrix);
+        color.set(cargoColor(null));
+        cargoMesh.setColorAt(i, color);
+      }
     }
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor !== null) mesh.instanceColor.needsUpdate = true;
+    bodyMesh.instanceMatrix.needsUpdate = true;
+    cargoMesh.instanceMatrix.needsUpdate = true;
+    if (cargoMesh.instanceColor !== null) cargoMesh.instanceColor.needsUpdate = true;
   });
 
   return (
-    <instancedMesh ref={meshRef} args={[undefined, undefined, MAX_HAULERS]} frustumCulled={false}>
-      <boxGeometry args={[0.34, 0.24, 0.44]} />
-      <meshStandardMaterial vertexColors roughness={0.45} metalness={0.15} />
-    </instancedMesh>
+    <>
+      <instancedMesh ref={bodyRef} args={[undefined, undefined, MAX_HAULERS]} frustumCulled={false}>
+        <boxGeometry args={[0.7, 0.5, 0.9]} />
+        <meshStandardMaterial color="#f8fafc" roughness={0.4} metalness={0.1} />
+      </instancedMesh>
+      <instancedMesh ref={cargoRef} args={[undefined, undefined, MAX_HAULERS]} frustumCulled={false}>
+        <boxGeometry args={[0.5, 0.35, 0.5]} />
+        <meshStandardMaterial vertexColors roughness={0.45} metalness={0.1} />
+      </instancedMesh>
+    </>
   );
 });
+
+let burstSequence = 0;
+
+function ExportBursts(): React.ReactElement {
+  const tick = useUiStore((state) => state.tick);
+  const scenario = getClientScenario();
+  const [bursts, setBursts] = useState<{ id: number; amount: number }[]>([]);
+  const previousExports = useRef<number | null>(null);
+  const dock = nodeWorld(scenario, 'dock');
+
+  useEffect(() => {
+    const state: WorldState | null = getSimState();
+    if (state === null) return;
+    const previous = previousExports.current;
+    previousExports.current = state.exports;
+    if (previous !== null && state.exports > previous) {
+      const id = ++burstSequence;
+      const amount = state.exports - previous;
+      setBursts((current) => [...current.slice(-5), { id, amount }]);
+      setTimeout(() => {
+        setBursts((current) => current.filter((entry) => entry.id !== id));
+      }, 900);
+    }
+  }, [tick]);
+
+  if (dock === null || bursts.length === 0) return <></>;
+  return (
+    <>
+      {bursts.map((burst, index) => (
+        <Html
+          key={burst.id}
+          position={[dock[0], 2.5 + index * 0.25, dock[1]]}
+          center
+          pointerEvents="none"
+          zIndexRange={[20, 0]}
+        >
+          <div className="export-burst">+{burst.amount}</div>
+        </Html>
+      ))}
+    </>
+  );
+}

@@ -1,16 +1,29 @@
 import { candidateModelLabel, candidateSource } from './candidate-utils';
 import { useUiStore } from './store';
 
-export function CodeView(): React.ReactElement | null {
+export interface CodeViewProps {
+  open: boolean;
+  onToggle: () => void;
+}
+
+export function CodeView({ open, onToggle }: CodeViewProps): React.ReactElement {
   const candidates = useUiStore((state) => state.candidates);
   const selectedCandidateId = useUiStore((state) => state.selectedCandidateId);
+  if (!open) {
+    return (
+      <aside className="code-view code-view-collapsed">
+        <button type="button" className="code-toggle" onClick={onToggle} title="Show code">
+          ‹ code
+        </button>
+      </aside>
+    );
+  }
   const selected =
     selectedCandidateId === null
       ? null
       : candidates.find((candidate) => candidate.id === selectedCandidateId) ?? null;
-  if (selected === null) return null;
   const parent =
-    selected.parentId === null
+    selected === null || selected.parentId === null
       ? null
       : candidates.find((candidate) => candidate.id === selected.parentId) ?? null;
   const parentSource =
@@ -21,30 +34,41 @@ export function CodeView(): React.ReactElement | null {
   return (
     <aside className="code-view">
       <div className="code-view-header">
-        <strong>{selected.id}</strong>
-        <span>{selected.origin}</span>
-        <span>{candidateModelLabel(selected)}</span>
-        <span>{selected.status}</span>
+        <button type="button" className="code-toggle" onClick={onToggle} title="Collapse code">
+          ›
+        </button>
+        {selected === null ? (
+          <span>Select a candidate to inspect its controller source.</span>
+        ) : (
+          <>
+            <strong>{selected.id}</strong>
+            <span>{selected.origin}</span>
+            <span>{candidateModelLabel(selected)}</span>
+            <span>{selected.status}</span>
+          </>
+        )}
       </div>
-      {selected.diagnosis !== null ? (
+      {selected !== null && selected.diagnosis !== null ? (
         <div className="code-diagnosis">
           <span className="tag">diagnosis</span> {selected.diagnosis}
         </div>
       ) : null}
-      <div className="code-columns">
-        <div className="code-column">
-          <div className="code-label">
-            candidate source {selected.controller.kind === 'policy' ? '(policy JSON)' : ''}
+      {selected !== null ? (
+        <div className="code-columns">
+          <div className="code-column">
+            <div className="code-label">
+              candidate source {selected.controller.kind === 'policy' ? '(policy JSON)' : ''}
+            </div>
+            <pre>{candidateSource(selected)}</pre>
           </div>
-          <pre>{candidateSource(selected)}</pre>
-        </div>
-        <div className="code-column">
-          <div className="code-label">
-            parent source {parent?.controller.kind === 'policy' ? '(policy JSON)' : ''}
+          <div className="code-column">
+            <div className="code-label">
+              parent source {parent?.controller.kind === 'policy' ? '(policy JSON)' : ''}
+            </div>
+            <pre>{parentSource}</pre>
           </div>
-          <pre>{parentSource}</pre>
         </div>
-      </div>
+      ) : null}
     </aside>
   );
 }

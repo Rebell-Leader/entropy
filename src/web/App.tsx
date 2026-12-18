@@ -21,9 +21,16 @@ import {
   replayClientRunLog,
 } from './run-log';
 import {
+  ITEM_ORDER,
+  entityDisplayName,
+  itemColor,
+  itemLabel,
+} from './scene-utils';
+import {
   getClientHost,
   getClientScenario,
   getSimState,
+  onEffectExpired,
   setClientSpeed,
 } from './sim-client';
 import { useUiStore, type SimSpeed } from './store';
@@ -32,6 +39,7 @@ let commandSequence = 0;
 
 export function App(): React.ReactElement {
   const [view, setView] = useState<'scene' | 'debug'>('scene');
+  const [codeOpen, setCodeOpen] = useState(true);
   const tick = useUiStore((state) => state.tick);
   const speed = useUiStore((state) => state.speed);
   const providerLabel = useUiStore((state) => state.providerLabel);
@@ -44,12 +52,13 @@ export function App(): React.ReactElement {
   const runLogCount = useUiStore((state) => state.runLogCount);
   const replayStatus = useUiStore((state) => state.replayStatus);
   const replayMessage = useUiStore((state) => state.replayMessage);
+  const lastCommandAt = useUiStore((state) => state.lastCommandAt);
   const scenario = getClientScenario();
   const state = getSimState();
   const batteryPct =
     state === null || scenario.power.batteryCap <= 0
       ? 0
-      : Math.floor((state.battery * 100) / scenario.power.batteryCap);
+      : Math.min(100, Math.max(0, Math.floor((state.battery * 100) / scenario.power.batteryCap)));
   const isDay = tick % scenario.day.lengthTicks < scenario.day.lightTicks;
   const presets = presetsFor(scenario, selectedEntity);
   const centralQueue =
@@ -71,7 +80,13 @@ export function App(): React.ReactElement {
 
   useEffect(() => {
     void refreshProviderLabel();
-    return () => disposeSearchClient();
+    const unsubscribe = onEffectExpired(() => {
+      void triggerClientSearch();
+    });
+    return () => {
+      unsubscribe();
+      disposeSearchClient();
+    };
   }, []);
 
   async function handlePreset(preset: InterventionPreset): Promise<void> {
@@ -137,13 +152,17 @@ export function App(): React.ReactElement {
           exports <strong>{state?.exports ?? 0}</strong> <span className="tag">live</span>
         </div>
         <div className="metric">
-          battery <strong>{batteryPct}%</strong> <span className="tag">live</span>
+          battery <strong>{batteryPct}%</strong>
+          <span className="battery-bar">
+            <span className="battery-fill" style={{ width: `${batteryPct}%` }} />
+          </span>
+          <span className="tag">live</span>
         </div>
         <div className="metric">
-          central queue <strong>{centralQueue}</strong> <span className="tag">live</span>
+          Central bridge queue <strong>{centralQueue}</strong> <span className="tag">live</span>
         </div>
         <div className="metric">
-          south queue <strong>{southQueue}</strong> <span className="tag">live</span>
+          South bridge queue <strong>{southQueue}</strong> <span className="tag">live</span>
         </div>
         {commitForecast !== null ? (
           commitForecast.actualExports !== null ? (
@@ -174,11 +193,14 @@ export function App(): React.ReactElement {
         </div>
         <div className="badge">{providerLabel}</div>
       </header>
-      <main className="stage">
-        {view === 'scene' ? <FactoryScene /> : <DebugCanvas />}
+      <main className={`stage ${codeOpen ? '' : 'code-collapsed'}`}>
         <aside className="intervention-panel">
+          {lastCommandAt === null ? (
+            <div className="first-visit">Pick something to disrupt</div>
+          ) : null}
           <div className="panel-title">
-            Selected {selectedEntity.kind} · <strong>{selectedEntity.id}</strong>
+            Selected {selectedEntity.kind} ·{' '}
+            <strong>{entityDisplayName(selectedEntity.kind, selectedEntity.id)}</strong>
           </div>
           <div className="preset-list">
             {presets.map((preset) => (
@@ -221,7 +243,18 @@ export function App(): React.ReactElement {
           ) : null}
           {message !== null ? <div className="message">{message}</div> : null}
         </aside>
-        <CodeView />
+        <div className="canvas-column">
+          {view === 'scene' ? <FactoryScene /> : <DebugCanvas />}
+          <div className="item-legend">
+            {ITEM_ORDER.map((item) => (
+              <span key={item} className="legend-item">
+                <span className="swatch" style={{ background: itemColor(item) }} />
+                {itemLabel(item)}
+              </span>
+            ))}
+          </div>
+        </div>
+        <CodeView open={codeOpen} onToggle={() => setCodeOpen((open) => !open)} />
       </main>
       <CandidateTray />
       <footer className="controls">
@@ -270,7 +303,7 @@ export function App(): React.ReactElement {
         {replayMessage !== null ? (
           <span className={`replay-status replay-${replayStatus}`}>{replayMessage}</span>
         ) : null}
-        <span className="hint">factory runs live · fixture mode</span>
+        <span className="hint">factory runs live · {providerLabel} mode</span>
       </footer>
     </div>
   );

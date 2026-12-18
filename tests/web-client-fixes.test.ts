@@ -1,0 +1,337 @@
+import { describe, expect, it } from 'vitest';
+import type {
+  Candidate,
+  Controller,
+  Effect,
+  Envelope,
+  RolloutHost,
+  Scenario,
+  SimHost,
+  WorldState,
+} from '../src/contracts';
+import { NodeRolloutHost } from '../src/hosts';
+import { buildSplitRiverWarmStart, splitRiverScenario } from '../src/scenarios/split-river';
+import { applyCommand, defaultSettings, fork, tick } from '../src/sim';
+import {
+  candidateTimingLabel,
+  sortCandidatesForTray,
+  sparklinePoints,
+} from '../src/web/candidate-utils';
+import {
+  getClientController,
+  registerClientController,
+  resetClientControllers,
+  resolveClientIncumbent,
+} from '../src/web/controller-registry';
+import { expiredEffects, effectsExpired } from '../src/web/effects';
+import { runClientSearch } from '../src/web/search-client';
+import {
+  onEffectExpired,
+  startClientSim,
+  stepClientSim,
+  stopClientSim,
+} from '../src/web/sim-client';
+import { useUiStore } from '../src/web/store';
+import { FixtureProvider } from '../server/fixtures/provider';
+
+function policyController(name: string): Controller {
+  return {
+    kind: 'policy',
+    policy: { v: 1, name, base: defaultSettings(splitRiverScenario), rules: [] },
+  };
+}
+
+function candidate(overrides: Partial<Candidate> = {}): Candidate {
+  return {
+    id: 'c1',
+    generation: 1,
+    origin: 'model',
+    parentId: null,
+    controller: { kind: 'code', code: 'function decide(obs) { return {}; }' },
+    faults: 0,
+    status: 'evaluated',
+    invalidReason: null,
+    rollout: null,
+    diagnosis: null,
+    expect: null,
+    call: null,
+    ...overrides,
+  };
+}
+
+const PHYSICS = { aetherite: null };
+
+class MemorySimHost implements SimHost {
+  readonly controllers = new Map<string, Controller>();
+  private listeners: ((state: WorldState) => void)[] = [];
+
+  constructor(
+    private readonly scenario: Scenario,
+    public world: WorldState,
+  ) {}
+
+  async start(): Promise<void> {}
+  async register(
+    id: string,
+    controller: Controller,
+  ): Promise<{ ok: boolean; reason: string | null }> {
+    this.controllers.set(id, controller);
+    return { ok: true, reason: null };
+  }
+  async command(env: Envelope) {
+    const result = applyCommand(this.scenario, this.world, env);
+    if (env.cmd.kind !== 'set_controller') this.emit();
+    return result;
+  }
+  onState(cb: (state: WorldState) => void): () => void {
+    this.listeners.push(cb);
+    return () => {
+      const index = this.listeners.indexOf(cb);
+      if (index >= 0) this.listeners.splice(index, 1);
+    };
+  }
+  async snapshot(): Promise<WorldState> {
+    return fork(this.world);
+  }
+  setSpeed(): void {}
+  dispose(): void {
+    this.listeners = [];
+  }
+  emit(): void {
+    for (const listener of this.listeners) listener(fork(this.world));
+  }
+}
+
+function disruptedWorld(command: Envelope['cmd']): WorldState {
+  const world = fork(buildSplitRiverWarmStart(1));
+  world.lastPlayerCommandTick = -1000;
+  const result = applyCommand(splitRiverScenario, world, {
+    id: `disrupt-${world.tick}-${command.kind}`,
+    expectedRevision: null,
+    cmd: command,
+  });
+  if (!result.ok) throw new Error(result.reason);
+  tick(splitRiverScenario, world, PHYSICS, () => ({}));
+  tick(splitRiverScenario, world, PHYSICS, () => ({}));
+  world.lastPlayerCommandTick = -1000;
+  return world;
+}
+
+describe('web client fixes (steer 2026-12-18 A)', () => {
+  it('keeps a registry of live controllers and resolves the current controller id', () => {
+    resetClientControllers();
+    const committed = policyController('committed');
+    registerClientController('ctrl_1', committed);
+    expect(getClientController('ctrl_1')).toEqual(committed);
+    expect(resolveClientIncumbent('ctrl_1', splitRiverScenario)).toEqual(committed);
+    const fallback = resolveClientIncumbent('missing', splitRiverScenario);
+    expect(fallback.kind).toBe('policy');
+    if (fallback.kind === 'policy') expect(fallback.policy.name).toBe('default');
+    resetClientControllers();
+  });
+
+  it('detects when active effects expire', () => {
+    const previous = fork(buildSplitRiverWarmStart(1));
+    const effect: Effect = {
+      id: 'close',
+      kind: 'close_crossing',
+      target: 'bridge_central',
+      value: 1,
+      untilTick: previous.tick + 100,
+    };
+    previous.effects = [effect];
+    const latest = fork(previous);
+    latest.tick += 1;
+    latest.effects = [];
+    expect(effectsExpired(previous, latest)).toBe(true);
+    expect(expiredEffects(previous, latest)).toEqual([effect]);
+    expect(effectsExpired(latest, previous)).toBe(false);
+  });
+
+  it('streams candidates into the store and orders them by forecast', () => {
+    useUiStore.getState().reset();
+    const store = useUiStore.getState();
+    store.beginSearch(1000, true);
+    expect(useUiStore.getState().searchStatus).toBe('searching');
+    expect(useUiStore.getState().referenceMode).toBe(true);
+    expect(useUiStore.getState().candidates).toEqual([]);
+    store.upsertCandidate(
+      candidate({
+        id: 'inc',
+        origin: 'incumbent',
+        status: 'evaluated',
+        rollout: {
+          exports: 45,
+          exportsByWindow: [10, 20, 15],
+          minBatteryPct: 40,
+          stalledUnitTicks: 0,
+          energyPerExport: 1,
+          machines: [],
+          lanes: [],
+          crossings: [],
+          finalHash: '00000000',
+        },
+      }),
+    );
+    expect(useUiStore.getState().incumbentExports).toBe(45);
+    store.upsertCandidate(candidate({ id: 'pending', status: 'pending' }));
+    store.upsertCandidate(
+      candidate({
+        id: 'low',
+        rollout: {
+          exports: 50,
+          exportsByWindow: [10, 15, 25],
+          minBatteryPct: 40,
+          stalledUnitTicks: 0,
+          energyPerExport: 1,
+          machines: [],
+          lanes: [],
+          crossings: [],
+          finalHash: '00000000',
+        },
+      }),
+    );
+    store.upsertCandidate(
+      candidate({
+        id: 'high',
+        rollout: {
+          exports: 53,
+          exportsByWindow: [12, 20, 21],
+          minBatteryPct: 40,
+          stalledUnitTicks: 0,
+          energyPerExport: 1,
+          machines: [],
+          lanes: [],
+          crossings: [],
+          finalHash: '00000000',
+        },
+      }),
+    );
+    const visible = sortCandidatesForTray(
+      useUiStore.getState().candidates.filter((entry) => entry.origin !== 'incumbent'),
+    );
+    expect(visible.map((entry) => entry.id)).toEqual(['high', 'low', 'pending']);
+    store.upsertCandidate(candidate({ id: 'low', status: 'winner' }));
+    expect(useUiStore.getState().candidates.filter((entry) => entry.id === 'low')).toHaveLength(1);
+    expect(
+      useUiStore.getState().candidates.find((entry) => entry.id === 'low')?.status,
+    ).toBe('winner');
+    store.setHeuristicReference(54);
+    expect(useUiStore.getState().heuristicReferenceExports).toBe(54);
+    useUiStore.getState().reset();
+  });
+
+  it('formats generation, seconds since command and sparkline points', () => {
+    expect(candidateTimingLabel(candidate({ generation: 3 }), 1.234)).toBe('gen 3 · +1.2s');
+    expect(candidateTimingLabel(candidate({ generation: 0, origin: 'incumbent' }), null)).toBe(
+      'incumbent',
+    );
+    expect(sparklinePoints([0, 10, 5], 100, 20, 10)).toBe('0.0,20.0 50.0,0.0 100.0,10.0');
+    expect(sparklinePoints([], 100, 20, 10)).toBe('');
+  });
+
+  it('starts with the central bridge selected and a first-visit prompt', () => {
+    useUiStore.getState().reset();
+    expect(useUiStore.getState().selectedEntity).toEqual({
+      kind: 'crossing',
+      id: 'bridge_central',
+    });
+  });
+
+  it('keeps the state snapshot type intact', () => {
+    const state: WorldState = buildSplitRiverWarmStart(1);
+    expect(state.effects).toEqual([]);
+  });
+
+  it('triggers a search when a live effect expires', async () => {
+    const world = disruptedWorld({
+      kind: 'close_crossing',
+      target: 'bridge_central',
+      durationTicks: 600,
+    });
+    world.effects[0]!.untilTick = world.tick + 1;
+    await startClientSim({ snapshot: world, speed: 0 });
+    let expired = 0;
+    const unsubscribe = onEffectExpired(() => {
+      expired += 1;
+    });
+    stepClientSim();
+    expect(expired).toBe(0);
+    stepClientSim();
+    expect(expired).toBe(1);
+    unsubscribe();
+    stopClientSim();
+  });
+
+  it('streams candidates and uses the committed controller as the next incumbent', async () => {
+    useUiStore.getState().reset();
+    resetClientControllers();
+    const scenario = splitRiverScenario;
+    const host = new MemorySimHost(
+      scenario,
+      disruptedWorld({
+        kind: 'close_crossing',
+        target: 'bridge_central',
+        durationTicks: 600,
+      }),
+    );
+    const rolloutHost = new NodeRolloutHost(scenario);
+    const provider = new FixtureProvider({
+      delayMs: 0,
+      proposals: ['night-power', 'night-power', 'night-power'],
+    });
+    const seenStatuses = new Set<string>();
+    const unsubscribe = useUiStore.subscribe((state) => {
+      for (const entry of state.candidates) {
+        if (entry.origin === 'model') seenStatuses.add(entry.status);
+      }
+    });
+    const first = await runClientSearch({ scenario, simHost: host, rolloutHost, provider });
+    unsubscribe();
+    expect(seenStatuses.has('pending')).toBe(true);
+    expect(seenStatuses.has('evaluated') || seenStatuses.has('winner')).toBe(true);
+    expect(first.commit).not.toBeNull();
+    expect(useUiStore.getState().referenceMode).toBe(true);
+    expect(useUiStore.getState().heuristicReferenceExports).not.toBeNull();
+    expect(useUiStore.getState().candidates.some((entry) => entry.origin === 'heuristic')).toBe(
+      false,
+    );
+
+    const committedController = first.commit!.controllerId;
+    expect(getClientController(committedController)).not.toBeNull();
+    tick(scenario, host.world, PHYSICS, () => ({}));
+    tick(scenario, host.world, PHYSICS, () => ({}));
+    expect(host.world.controllerId).toBe(committedController);
+
+    host.world.lastPlayerCommandTick = -1000;
+    const secondCommand = applyCommand(scenario, host.world, {
+      id: 'second-disruption',
+      expectedRevision: null,
+      cmd: { kind: 'cut_power', source: 'firm', pct: 50, durationTicks: 1200 },
+    });
+    expect(secondCommand.ok).toBe(true);
+    tick(scenario, host.world, PHYSICS, () => ({}));
+    tick(scenario, host.world, PHYSICS, () => ({}));
+
+    const evaluated: Controller[] = [];
+    const recordingRollout: RolloutHost = {
+      evaluate: async (request) => {
+        evaluated.push(request.controller);
+        return rolloutHost.evaluate(request);
+      },
+      dispose: () => rolloutHost.dispose(),
+    };
+    const second = await runClientSearch({
+      scenario,
+      simHost: host,
+      rolloutHost: recordingRollout,
+      provider,
+    });
+    const incumbentCandidate = second.candidates.find((entry) => entry.origin === 'incumbent');
+    expect(incumbentCandidate?.controller).toEqual(getClientController(committedController));
+    expect(evaluated[0]).toEqual(getClientController(committedController));
+    recordingRollout.dispose();
+    useUiStore.getState().reset();
+    resetClientControllers();
+  });
+});

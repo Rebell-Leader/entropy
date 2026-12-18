@@ -16,7 +16,7 @@ export class HttpProvider implements Provider {
   constructor(options: HttpProviderOptions = {}) {
     this.baseUrl = (options.baseUrl ?? '').replace(/\/+$/, '');
     this.id = options.id ?? 'http';
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl = options.fetchImpl ?? ((input, init) => fetch(input, init));
   }
 
   async propose(briefing: Briefing, n: number, signal: AbortSignal): Promise<ProposeResult> {
