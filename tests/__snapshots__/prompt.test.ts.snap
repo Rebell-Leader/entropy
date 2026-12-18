@@ -1,0 +1,150 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`prompt builder (WP4 step 3) > snapshots the system prompt 1`] = `
+"You are writing a controller function for the ENTROPY factory simulation.
+
+Factory rules:
+1. Write plain JavaScript defining exactly one top-level function decide(obs) { ... }.
+2. No imports, no exports, no classes and no other top-level statements.
+3. decide is called every 10 ticks; its returned Settings stay in force until the next call.
+4. decide must be a pure function of obs: same obs in, same result out; no hidden state.
+5. Return a Settings object or a partial Settings object; unknown keys and unknown ids are faults.
+6. A throw or invalid result is a fault: the previous settings stay in force and controllerFaults increases.
+7. A controller can only choose Settings; it cannot move units, create items, change time or edit state.
+8. lanes: weight is an integer 0-10; minUnits is an integer >= 0 and sum(minUnits) <= fleet.
+9. backup.enabled and minBatteryPct (0-100): the backup mine runs iff enabled and batteryPct >= minBatteryPct.
+10. powerOrder lists machine ids; earlier machines get power first, missing machines are appended in scenario order.
+11. routing is "shortest" or "least_congested"; avoid lists crossing ids to route around.
+12. Source must be at most 8000 characters; template literals/backticks are rejected.
+13. The banned-word list below is rejected as whole words after stripping comments and string literals.
+14. Output exactly one \`\`\`js fenced block; its first two lines are DIAGNOSIS and EXPECT comments.
+15. DIAGNOSIS is at most 200 chars, EXPECT at most 120 chars; anything outside the first block is ignored.
+
+Scenario: split-river (version 1)
+Fleet: 12 haulers, cargoCap 4, startNode e_hub
+Power (tenths per tick / tenths): firm 12, solar 10, batteryCap 2400
+Day: lengthTicks 1200, lightTicks 800 (10 ticks = 1 second)
+Limits: maxRules 6, maxConds 3, cooldownTicks 200
+
+Recipe table (per cycle; draw is tenths per tick while running):
+| machine | kind | node | cycle | inputs -> outputs | draw | buffer | service | starts |
+|---|---|---|---|---|---|---|---|---|
+| mine_iron | mine | mine_iron | 40 | - -> 2 iron_ore | 2 | 12 | 7 | yes |
+| smelter | smelter | smelter | 40 | 2 iron_ore -> 2 plate | 3 | 12 | 7 | yes |
+| mine_copper | mine | mine_copper | 40 | - -> 2 copper_ore | 2 | 12 | 7 | yes |
+| refinery | refinery | refinery | 40 | 2 copper_ore -> 2 wire | 3 | 12 | 7 | yes |
+| mill | mill | mill | 40 | 2 plate -> 1 gear | 2 | 12 | 7 | yes |
+| assembly | assembly | assembly | 40 | 1 gear + 2 wire -> 1 module | 4 | 12 | 7 | yes |
+| dock | dock | dock | 0 | 1 module -> - | 0 | 12 | 7 | yes |
+| mine_backup | mine | mine_backup | 80 | - -> 2 copper_ore | 8 | 12 | 7 | no |
+
+Lane table (travelTicks is the plain shortest route between machine nodes):
+| lane | item | from -> to | travelTicks |
+|---|---|---|---|
+| cu | copper_ore | mine_copper -> refinery | 102 |
+| pl | plate | smelter -> mill | 92 |
+| wi | wire | refinery -> assembly | 20 |
+| ge | gear | mill -> assembly | 16 |
+| mo | module | assembly -> dock | 6 |
+| bk | copper_ore | mine_backup -> refinery | 42 |
+
+Crossings:
+| crossing | edges |
+|---|---|
+| bridge_central | e_cw_ce, e_ce_cw |
+| bridge_south | e_sw_se, e_se_sw |
+
+Sensors available in obs: battery_pct, is_day, idle_units, open.bridge_central, queue.bridge_central, open.bridge_south, queue.bridge_south, out.mine_iron.iron_ore, in.smelter.iron_ore, out.smelter.plate, out.mine_copper.copper_ore, in.refinery.copper_ore, out.refinery.wire, in.mill.plate, out.mill.gear, in.assembly.gear, in.assembly.wire, out.assembly.module, in.dock.module, out.mine_backup.copper_ore
+
+Obs type (built by observe; deep-frozen; keys in scenario order):
+type Obs = {
+  tick: number; isDay: boolean; ticksToDusk: number; ticksToDawn: number;
+  batteryPct: number; fleet: number; idleUnits: number;
+  crossings: Record<string, { open: boolean; queue: number; reopensIn: number }>;
+  machines: Record<string, { status: string; enabled: boolean; in: Record<string, number>; out: Record<string, number> }>;
+  lanes: Record<string, { units: number; ready: number; travelTicks: number }>;
+  effects: { kind: string; target: string | null; remainingTicks: number }[];
+  last: Settings;
+};
+
+Settings type (full; partial objects are allowed and merged over scenario defaults):
+type Settings = {
+  lanes: { lane: string; weight: number; minUnits: number }[];
+  powerOrder: string[];
+  backup: { enabled: boolean; minBatteryPct: number };
+  routing: "shortest" | "least_congested";
+  avoid: string[];
+};
+
+Banned words (whole words after stripping comments and strings): eval Function constructor prototype __proto__ import require globalThis self window document fetch XMLHttpRequest WebSocket Worker postMessage setTimeout setInterval Date performance crypto random async await while do new this
+Backticks/template literals are rejected.
+
+Required output format: one \`\`\`js fenced block. Inside it, the first two lines must be:
+// DIAGNOSIS: <at most 200 characters>
+// EXPECT: <at most 120 characters>
+Then the function decide(obs). Anything outside the first fenced block is ignored; no block is rejected as no_code.
+
+Example controller: default.js
+\`\`\`js
+// DIAGNOSIS: baseline balanced dispatch across all lanes.
+// EXPECT: default factory output with no controller faults.
+function decide(obs) {
+  return {};
+}
+\`\`\`
+
+Example controller: congestion.js
+\`\`\`js
+// DIAGNOSIS: central bridge closure or queue starves the river lanes; shift haulers to plates, wire, gear, modules and the eastern backup mine.
+// EXPECT: at least half of the closure export loss recovered without draining the battery.
+function decide(obs) {
+  var central = obs.crossings.bridge_central;
+  var south = obs.crossings.bridge_south;
+  var centralBlocked = !central || !central.open || central.queue >= 2;
+  var southBlocked = south && south.queue >= 4;
+  var batteryOk = obs.batteryPct > 45;
+
+  return {
+    lanes: [
+      { lane: 'cu', weight: centralBlocked ? 4 : 7, minUnits: centralBlocked ? 0 : 1 },
+      { lane: 'pl', weight: centralBlocked ? 10 : 6, minUnits: centralBlocked ? 2 : 0 },
+      { lane: 'wi', weight: 8, minUnits: 1 },
+      { lane: 'ge', weight: 6, minUnits: 0 },
+      { lane: 'mo', weight: 9, minUnits: 1 },
+      { lane: 'bk', weight: centralBlocked ? 8 : 0, minUnits: centralBlocked ? 1 : 0 },
+    ],
+    powerOrder: [
+      'assembly',
+      'mill',
+      'refinery',
+      'smelter',
+      'mine_copper',
+      'mine_iron',
+      'mine_backup',
+      'dock',
+    ],
+    backup: { enabled: centralBlocked && batteryOk, minBatteryPct: 55 },
+    routing: centralBlocked ? 'least_congested' : 'shortest',
+    avoid: southBlocked ? ['bridge_south'] : [],
+  };
+}
+\`\`\`"
+`;
+
+exports[`prompt builder (WP4 step 3) > snapshots the user prompt 1`] = `
+"Briefing:
+{"scenarioId":"split-river","tick":2402,"horizonTicks":2400,"activeEffects":[{"kind":"close_crossing","target":"bridge_central","remainingTicks":599}],"sensors":{"battery_pct":33,"is_day":1,"idle_units":2,"open.bridge_central":0,"queue.bridge_south":3},"referenceExports":45,"incumbent":{"controller":{"kind":"policy","policy":{"v":1,"name":"default","base":{"lanes":[{"lane":"cu","weight":5,"minUnits":0},{"lane":"pl","weight":5,"minUnits":0},{"lane":"wi","weight":5,"minUnits":0},{"lane":"ge","weight":5,"minUnits":0},{"lane":"mo","weight":5,"minUnits":0},{"lane":"bk","weight":5,"minUnits":0}],"powerOrder":["mine_iron","smelter","mine_copper","refinery","mill","assembly","dock","mine_backup"],"backup":{"enabled":false,"minBatteryPct":0},"routing":"shortest","avoid":[]},"rules":[]}},"rollout":{"exports":45,"exportsByWindow":[2,3],"minBatteryPct":33,"stalledUnitTicks":12,"energyPerExport":4.5,"machines":[],"lanes":[],"crossings":[],"finalHash":"0c04a66a"}},"best":null,"rejected":[{"name":"g1-model-0-0","reason":"banned word: fetch"},{"name":"g1-model-1-0","reason":"determinism: final hashes differ"}]}
+
+Parent controller source:
+\`\`\`js
+function decide(obs) {
+  return {};
+}
+\`\`\`
+
+Rejected candidates:
+- g1-model-0-0: banned word: fetch
+- g1-model-1-0: determinism: final hashes differ
+
+Fix the single worst bottleneck in the diagnostics."
+`;
