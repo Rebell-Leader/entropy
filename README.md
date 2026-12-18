@@ -37,6 +37,8 @@ Worker scripts in production are served with `Content-Security-Policy: connect-s
 
 ## Deploy
 
+Live deployment: https://entropy-oxj9.onrender.com (single Render web service, live provider).
+
 The repository includes a single-process `Dockerfile` and a Render blueprint (`render.yaml`).
 
 1. Create a Render Blueprint/Web Service from this repository (Docker runtime, health check `/api/health`).
