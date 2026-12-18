@@ -145,7 +145,7 @@ interface Stats {                                   // reset at rollout start
 4. **Machines.** Powered and mid-cycle: `cycle += 1` (under a `slow_machine` effect only on ticks where `tick % factor == 0`). At `cycleTicks`: add outputs, `cycle = -1`. Idle: start if every input has `stock ≥ qty` and every output has `stock + qty ≤ cap`; consume inputs at start. Otherwise status `starved` or `blocked`. Backup mine is enabled iff effective `backup.enabled` and battery% ≥ `minBatteryPct`. Dock: each module in its input becomes one export immediately.
 5. **Belts.** Every `intervalTicks`, move one item if source has unreserved stock and destination has free unreserved space.
 6. **Dispatch.** For each unit without a job, in id order, pick a lane (§6). Reserve `qty` at source out and destination in. Plan path to the source.
-7. **Movement.** Process units by `wait` descending, then id. On an edge: `t += 1`; at `tEnd` arrive at the edge's end node and decrement `edgeLoad`. At a node with a next edge: enter if `edgeLoad < capacity` and the edge's crossing (if any) is open; set `tEnd` from `lengthTicks` and active slow effects. Otherwise `wait += 1`. Units already on a bridge when it closes finish crossing. Replan when `wait` reaches 20 or a crossing changed this tick. Cancel the job and release reservations when `wait` reaches 100.
+7. **Movement.** Process units by `wait` descending, then id. On an edge: `t += 1`; at `tEnd` arrive at the edge's end node and decrement `edgeLoad`. At a node with a next edge: enter if `edgeLoad < capacity` and the edge's crossing (if any) is open; set `tEnd` from `lengthTicks` and active slow effects. Otherwise `wait += 1`. Units already on a bridge when it closes finish crossing. A unit is blocked when it is at a node, has a job in phase `to_source` or `to_dest`, is not at that phase's target node, and cannot enter a next edge: the path is empty, the edge is full, or its crossing is closed. A blocked unit gets `wait += 1`. Replan whenever `wait % 20 == 0` and when a crossing changed this tick; a failed replan clears the path, it never keeps a path through a closed crossing. When `wait` reaches 100: in phase `to_source` cancel the job and release its reservations; in phase `to_dest` never cancel, keep the job and its reservation and keep replanning. A unit never holds cargo without a job.
 8. **Transfers.** A unit at its job's machine node with the port free starts service: `portBusyUntil = tick + serviceTicks`. When service ends: loading moves `qty` from source out to cargo; unloading moves cargo to destination in. Release the matching reservation. Then plan the next path or clear the job.
 9. **Stats.** Update windows, minima, status counters. `tick += 1`.
 
@@ -162,6 +162,7 @@ interface Stats {                                   // reset at rollout start
 | I7 | `fork(state)` then ticking the fork leaves the parent's hash unchanged |
 | I8 | A rejected command changes nothing |
 | I9 | Any schema-valid policy (random) runs 1,200 ticks without throwing and keeps I1–I5 |
+| I10 | No unit has cargo while `job` is null. After every crossing has been closed and reopened, every loaded unit delivers and exports resume. |
 
 ## 6. Policy language (v1)
 

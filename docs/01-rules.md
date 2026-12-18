@@ -80,3 +80,10 @@ Each track has two model categories with separate podiums: open-weight only, and
 - The model option is not "open models required". There are two categories with equal prizes: open-weight only, and open + closed via Nexus Auto with your own Claude/Codex subscription or keys [S1][S4]. The option is chosen at registration and can be changed later [S1].
 - Deadline re-checked on the event page: 04:59 UTC. HackerSquad shows 07:59 UTC. Use 04:59.
 - Ultra-fast for your account may depend on the daily challenges. The event page only says challenges earn "Nexus Resets" [S1]; the link to Ultra-fast comes from another team's notes (https://github.com/RavaniRoshan/fireworks-ultra-fast-buildathon) and is unverified. Check in WP0.
+
+## Organizer update, 2026-12-18 (as relayed by Airat from the organizers' announcement)
+
+- Wait for the official submission instructions before uploading the project and the demo video.
+- AI-generated videos and AI-generated voices are not permitted in submissions or demos. Record the demo with your own voice, in any language.
+
+Consequences: no submission before the instructions arrive; the video is real screen and camera footage with a team member speaking; no synthetic voice, avatar or generated footage, including for cut-aways.

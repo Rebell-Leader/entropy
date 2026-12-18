@@ -327,3 +327,24 @@ Medians:
 | cut_power firm 50% for 1200 | 56 | 8.15s | 9.85s | 6114 | 55 |
 | slow_loaded_units factor 3 for 900 | 51 | 2.11s | 2.11s | 4197 | 52 |
 | slow_machine refinery factor 3 for 900 | 47 | 6.17s | 7.91s | 5745 | 47 |
+
+## 2026-12-18 14:35 CET · second look at the page and reading of the generality suite (reviewer)
+
+- Page, fixture mode: closure → four cards with sparklines → winner committed → source shown; time to fix 0.44 s; hand-written reference shown. The `fetch` bug is gone.
+- Still open: scene too small and labels overlap; no time-series of live output, so the dip and recovery are not visible; forecasts use two horizons (1,200 and 2,400). Sent through `build/STEER.md` V2 and H.
+- Generality suite (13:19 entry): all arms beat the default in every disruption. Model arm vs mutation-only at equal wall time: model ahead in central closure (54–55 vs 51) and firm power cut (56–57 vs 55); behind by 1 in south closure and slowed loaded units; mixed in both-bridges (52–55 vs 55); tie in slowed refinery. Median first commit of the model arm 2.1–8.2 s.
+- Reading: the settings a controller can choose are few, so brute-force mutation reaches the same ceiling within 10–20 s. The data does not support "the model beats search". It supports: fast first fix, readable diagnosis, parity on final output.
+- Decision: no change to the controller's action space before submission. Remaining effort goes to the scene, text commands, deployment and the video.
+
+## 2026-12-18 15:40 CET · third look at the page, live mode (reviewer)
+
+- Closing the central bridge in the browser with `PROVIDER_DEFAULT=live`: first controller from `deepseek-v4p1-flash-1214-ultrafast` committed 1.82 s after the command (forecast 52 vs 48 for the running controller; hand-written reference 52). A second commit followed; the search ended after generation 5 at about 16 s.
+- Scene after V2: top-down map fills the canvas, labels small, haulers and the south-bridge queue visible, live exports/min chart with command and commit markers.
+- Open: float formatting; the chart shows no dip because the fix arrives before output falls, so the avoided loss is invisible; banner covers the map; two label collisions. Sent through `build/STEER.md` P1–P6.
+
+## 2026-12-18 15:55 CET · review of WP6 (reviewer)
+
+- Public URL https://entropy-oxj9.onrender.com/ loads in live mode (checked in a browser). Typed command "a storm hits: robots carrying cargo move at a third of their speed for a minute and a half" was parsed to "Slow loaded haulers · x3 · 90 s". Not confirmed further in this check.
+- Hosting is Render's free plan: it spins down after 15 minutes without traffic and the next request takes about a minute (https://render.com/articles/do-render-apps-sleep-or-have-cold-starts). Decision needed before judging: paid instance or a keep-alive.
+- Voice cut: the audio endpoint answered 503 / 403 for the Nexus key (build log 13:29). Recorded as cut, endpoint kept.
+- Remaining before freeze: `build/STEER.md` P1–P6, XR clip box, chart figure from the suite, README check, video.

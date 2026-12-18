@@ -17,5 +17,6 @@ Targets:
 3. Some fixture controller recovers at least half of that loss.
 4. Backup mine on all night empties the battery; `backup_guard` does not.
 5. +6 haulers under `default` raises exports by less than 10%.
+6. Power matters: over 4,800 undisturbed ticks, backup always on exports at least 10% less than `backup_guard`. Knobs: `power.firm`, `power.batteryCap`, the backup mine's `draw`. Two tuning attempts; if 1–5 cannot be kept, record the result and move on.
 
 Rule: change scenario numbers only in this WP, and only to meet the targets. Never change sim rules here.
