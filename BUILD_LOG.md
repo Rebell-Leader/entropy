@@ -189,3 +189,10 @@
 - Tests first: new `tests/server.test.ts` (5 tests): provider resolution, no-key health reports `fixture`, live only with key + live default, static serving from configured dist dir, `.env.example` required keys with empty key. 280 tests total.
 - Verified `PORT=3123 npm run server` starts and `GET /api/health` returns `{"ok":true,"provider":"fixture"}` (the local `.env` key is not logged or returned).
 - Failed: nothing failed; `npm run check` green (typecheck + 280 tests).
+
+## 2026-12-18 09:31 CET · obi · WP3 dedup steer + WP4 step 2 probe
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Built: cross-generation candidate dedup in `src/search/loop.ts` (`seenKeys` now spans generations; repeats are recorded with status `stale`, no rollout, and logged). Updated `tests/search-loop.test.ts` accordingly; `npm run demo:headless` now shows generation-2 repeats as `stale` and remains byte-deterministic. Implemented `experiments/probe.ts` for `npm run probe`: loads `.env` without printing the key, runs B2 simple call, B3 streamed 60-line JS call and B4 three parallel streamed calls, parses SSE including `reasoning_content` and `usage`, prints status/model/TTFT/latency/prompt tokens/completion tokens/tokens-per-second only. Adjusted probe `max_tokens` from 2,500 to 4,000 after a 2,500-cap run hit the cap without content; pasted the final table and WP0 results into `docs/decisions.md`.
+- Probe result: all calls HTTP 200, served model `deepseek-v4p1-flash-1214-ultrafast`; B3 TTFT 894 ms, 1633.4 tok/s decode (53 prompt / 787 completion tokens); B4 all 200, 0 throttled 429, max latency 3583 ms, TTFT 810/937/810 ms, 1422.3/1327.1/1331.2 tok/s.
+- Failed: initial probe TS error on closure-assigned `usage` fixed with a holder object; initial stream parser ignored `reasoning_content` so TTFT was null and content missing; fixed; 2,500 `max_tokens` hit the cap in some stream calls, adjusted to 4,000 and reran. After fixes `npm run check` green (typecheck + 280 tests) and `npm run demo:headless` deterministic.

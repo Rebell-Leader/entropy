@@ -121,6 +121,16 @@ describe('search loop (WP3 step 6)', () => {
     expect(result.commit!.confirm.winner.exports).toBeGreaterThanOrEqual(
       result.commit!.confirm.incumbent.exports + 1,
     );
+    const repeatedHeuristic = result.candidates.find(
+      (candidate) => candidate.id === 'g2-heuristic',
+    );
+    expect(repeatedHeuristic?.status).toBe('stale');
+    expect(repeatedHeuristic?.rollout).toBeNull();
+    expect(
+      result.candidates.some(
+        (candidate) => candidate.status === 'stale' && candidate.rollout === null,
+      ),
+    ).toBe(true);
     expect(host.controllers.has(result.commit!.controllerId)).toBe(true);
     expect(result.logs.some((record) => record.type === 'run.start')).toBe(true);
     expect(result.logs.some((record) => record.type === 'search.generation')).toBe(true);

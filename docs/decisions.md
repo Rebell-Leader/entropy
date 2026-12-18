@@ -7,12 +7,25 @@ Dated entries. Facts and numbers only.
 | Item | Result | Date |
 |---|---|---|
 | Model category | | |
-| `auto` on the runtime key: status, served model | | |
-| Time to first token / tokens per second | | |
-| Three parallel calls | | |
-| Explicit Ultra-fast id | | |
-| Runtime calls visible in Usage | | |
-| Organizer answers Q1–Q4 | | |
+| `auto` on the runtime key: status, served model | HTTP 200; response `model` = `deepseek-v4p1-flash-1214-ultrafast` | 2026-12-18 |
+| Time to first token / tokens per second | B3 stream 60-line JS: TTFT 894 ms, 1633.4 tok/s decode (1375 ms latency, 53 prompt / 787 completion tokens) | 2026-12-18 |
+| Three parallel calls | all HTTP 200, 0 throttled 429; max latency 3583 ms; TTFT 810/937/810 ms; 1422.3/1327.1/1331.2 tok/s | 2026-12-18 |
+| Explicit Ultra-fast id | not tested in WP4 step2 (B2–B4 only) | 2026-12-18 |
+| Runtime calls visible in Usage | not checked in this probe run | 2026-12-18 |
+| Organizer answers Q1–Q4 | Q2: the OpenAI-compatible API may be used by the app during the event (as reported by Airat; no written source saved yet). Q1, Q3, Q4 open. | 2026-12-18 |
+
+`npm run probe` table (key loaded from `.env`, never printed; B3/B4 used `max_tokens` adjusted from 2,500 to 4,000 after a 2,500-cap run hit the cap without content):
+
+```text
+task             status model ttft_ms latency_ms prompt_tok out_tok tok_per_s note
+--------------------------------------------------------------------------------------------
+B2 simple           200 deepseek-v4p1-flash-1214-ultrafast       -        713 37 16      22.4
+B3 stream 60-line    200 deepseek-v4p1-flash-1214-ultrafast     894       1375 53 787    1633.4
+B4 parallel #1      200 deepseek-v4p1-flash-1214-ultrafast     810       3583 53 3944    1422.3
+B4 parallel #2      200 deepseek-v4p1-flash-1214-ultrafast     937       2575 53 2174    1327.1
+B4 parallel #3      200 deepseek-v4p1-flash-1214-ultrafast     810       2998 53 2913    1331.2
+B4 summary: max_latency_ms=3583 throttled_429=0
+```
 
 ## 2026-12-17 22:30 CET · review of WP1 (reviewer)
 
@@ -154,10 +167,10 @@ candidates (rollout from the search snapshot, horizon 2400):
   g1-mut-0               origin=mutation  status=worse     forecast= 45
   g1-mut-1               origin=mutation  status=worse     forecast= 45
   g1-heuristic           origin=heuristic status=winner    forecast= 54
-  g2-model-0-0           origin=model     status=worse     forecast= 50 diagnosis=backup-first: central closure starves copper; switch to the eastern backup mine first.
-  g2-model-1-0           origin=model     status=worse     forecast= 52 diagnosis=south-meter: the south bridge becomes the only route and queues grow after a central closure.
-  g2-model-2-0           origin=model     status=worse     forecast= 53 diagnosis=night-power: a closure plus night power shortages stall assembly before the mills.
-  g2-heuristic           origin=heuristic status=tie       forecast= 54
+  g2-model-0-0           origin=model     status=stale     forecast=  - diagnosis=backup-first: central closure starves copper; switch to the eastern backup mine first.
+  g2-model-1-0           origin=model     status=stale     forecast=  - diagnosis=south-meter: the south bridge becomes the only route and queues grow after a central closure.
+  g2-model-2-0           origin=model     status=stale     forecast=  - diagnosis=night-power: a closure plus night power shortages stall assembly before the mills.
+  g2-heuristic           origin=heuristic status=stale     forecast=  -
 
 same-snapshot baselines (horizon 2400):
   incumbent (default policy): 45 exports
@@ -177,3 +190,9 @@ exports after (forecast, horizon 2400): +54 winner vs +45 incumbent; total 96
 - `npm run check` green in a second environment (269 tests). `npm run demo:headless` reproduces: incumbent 45, `congestion.js` 54, committed at tick 2402.
 - Milestone "fix works headless" reached about 22 hours before its Friday 22:00 date.
 - Found: (1) template literals bypass the banned-word scan; (2) fixed shadow list leaves other globals reachable; (3) generator and async function constructors not disabled; (4) the loop's default heuristic was weakened to make a test pass; (5) fixture provider returns the heuristic itself as the model answer; (6) no early commit. All six sent through `build/STEER.md` items A–D.
+
+## 2026-12-18 00:30 CET · review of the A–D fixes (reviewer)
+
+- `npm run check` green in a second environment (275 tests). `demo:headless`: incumbent 45, fixture proposals 50 / 52 / 53, `congestion.js` heuristic 54 and committed after generation 1. The heuristic competes unweakened and wins in fixture mode.
+- Sandbox: template literals rejected, shadow list built from the realm's globals, generator and async constructors disabled. Accepted.
+- Open: candidates are re-evaluated across generations (sent through `build/STEER.md`).

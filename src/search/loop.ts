@@ -215,6 +215,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
       };
       const allCandidates: Candidate[] = [incumbentCandidate];
       const rejected: { name: string; reason: string }[] = [];
+      const seenKeys = new Set<string>();
       const commits: CommitInfo[] = [];
       let noImprovementStreak = 0;
       let lastBestCandidate: Candidate | null = null;
@@ -257,7 +258,6 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
         await ensureRevision();
 
         const generated: Candidate[] = [];
-        const seenKeys = new Set<string>();
         for (let callIndex = 0; callIndex < proposeResults.length; callIndex++) {
           const result = proposeResults[callIndex]!;
           for (
@@ -268,9 +268,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
             const proposal = result.proposals[proposalIndex]!;
             const controller: Controller = { kind: 'code', code: proposal.code };
             const key = controllerKey(controller, scenario);
-            if (seenKeys.has(key)) continue;
-            seenKeys.add(key);
-            generated.push({
+            const candidate: Candidate = {
               id: `g${generation}-model-${callIndex}-${proposalIndex}`,
               generation,
               origin: 'model',
@@ -290,7 +288,15 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
                 cachedTokens: result.usage.cached,
                 completionTokens: result.usage.completion,
               },
-            });
+            };
+            if (seenKeys.has(key)) {
+              candidate.status = 'stale';
+              generated.push(candidate);
+              allCandidates.push(candidate);
+              continue;
+            }
+            seenKeys.add(key);
+            generated.push(candidate);
           }
         }
 
@@ -327,9 +333,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
           const policy = mutatePolicy(parent.controller.policy, scenario, seed);
           const controller: Controller = { kind: 'policy', policy };
           const key = controllerKey(controller, scenario);
-          if (seenKeys.has(key)) continue;
-          seenKeys.add(key);
-          generated.push({
+          const candidate: Candidate = {
             id: `g${generation}-mut-${i}`,
             generation,
             origin: 'mutation',
@@ -342,27 +346,40 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
             diagnosis: null,
             expect: null,
             call: null,
-          });
+          };
+          if (seenKeys.has(key)) {
+            candidate.status = 'stale';
+            generated.push(candidate);
+            allCandidates.push(candidate);
+            continue;
+          }
+          seenKeys.add(key);
+          generated.push(candidate);
         }
 
         const heuristicController = options.heuristic;
         const heuristicKey = controllerKey(heuristicController, scenario);
-        if (!seenKeys.has(heuristicKey)) {
+        const heuristicCandidate: Candidate = {
+          id: `g${generation}-heuristic`,
+          generation,
+          origin: 'heuristic',
+          parentId: null,
+          controller: heuristicController,
+          faults: 0,
+          status: 'pending',
+          invalidReason: null,
+          rollout: null,
+          diagnosis: null,
+          expect: null,
+          call: null,
+        };
+        if (seenKeys.has(heuristicKey)) {
+          heuristicCandidate.status = 'stale';
+          generated.push(heuristicCandidate);
+          allCandidates.push(heuristicCandidate);
+        } else {
           seenKeys.add(heuristicKey);
-          generated.push({
-            id: `g${generation}-heuristic`,
-            generation,
-            origin: 'heuristic',
-            parentId: null,
-            controller: heuristicController,
-            faults: 0,
-            status: 'pending',
-            invalidReason: null,
-            rollout: null,
-            diagnosis: null,
-            expect: null,
-            call: null,
-          });
+          generated.push(heuristicCandidate);
         }
 
         log({
@@ -374,6 +391,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
 
         const toEvaluate: Candidate[] = [];
         for (const candidate of generated) {
+          if (candidate.status === 'stale') continue;
           const invalid = validateController(candidate.controller, scenario);
           if (invalid !== null) {
             candidate.status = 'invalid';
