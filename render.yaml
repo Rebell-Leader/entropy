@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: entropy
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PROVIDER_DEFAULT
+        value: live
+      - key: MODEL_RUNTIME
+        value: auto
+      - key: REASONING_EFFORT
+        value: none
+      - key: DAILY_TOKEN_BUDGET
+        value: "3191400"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: FIREWORKS_API_KEY
+        sync: false

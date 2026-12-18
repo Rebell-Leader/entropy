@@ -200,6 +200,80 @@ body,
   color: #fde68a;
 }
 
+.text-command,
+.voice-command {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid #1e3347;
+  padding-top: 10px;
+}
+
+.text-command textarea {
+  resize: vertical;
+  min-height: 48px;
+  background: #0d2032;
+  color: #e2e8f0;
+  border: 1px solid #2b4a64;
+  border-radius: 5px;
+  padding: 6px 8px;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.text-command > button,
+.push-to-talk,
+.clarify-options button {
+  background: #12263a;
+  color: #e2e8f0;
+  border: 1px solid #2b4a64;
+  border-radius: 5px;
+  padding: 6px 8px;
+  cursor: pointer;
+  font-size: 12px;
+  text-align: left;
+}
+
+.text-command > button:hover,
+.clarify-options button:hover,
+.push-to-talk:hover {
+  border-color: #38bdf8;
+}
+
+.text-command > button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.clarify-box {
+  background: #2a2412;
+  border: 1px solid #b45309;
+  border-radius: 5px;
+  padding: 7px;
+  font-size: 11px;
+  color: #fde68a;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.clarify-options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.push-to-talk {
+  text-align: center;
+  font-weight: 600;
+}
+
+.push-to-talk.recording {
+  background: #7f1d1d;
+  border-color: #ef4444;
+  color: #fecaca;
+}
+
 .preview-box {
   background: #0d2032;
   border: 1px solid #2b4a64;

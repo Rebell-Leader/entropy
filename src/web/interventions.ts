@@ -68,6 +68,27 @@ export function presetsFor(scenario: Scenario, selected: SelectedEntity): Interv
   ];
 }
 
+function durationLabel(ticks: number): string {
+  const seconds = ticks / 10;
+  if (seconds >= 60 && seconds % 60 === 0) return `${seconds / 60} min`;
+  return `${seconds} s`;
+}
+
+export function describeCommand(command: PlayerCommand): string {
+  switch (command.kind) {
+    case 'close_crossing':
+      return `Close ${entityDisplayName('crossing', command.target)} · ${durationLabel(command.durationTicks)}`;
+    case 'cut_power':
+      return `Cut ${command.source} power ${command.pct}% · ${durationLabel(command.durationTicks)}`;
+    case 'slow_machine':
+      return `Slow ${entityDisplayName('machine', command.target)} · x${command.factor} · ${durationLabel(command.durationTicks)}`;
+    case 'slow_loaded_units':
+      return `Slow loaded haulers · x${command.factor} · ${durationLabel(command.durationTicks)}`;
+    case 'add_units':
+      return `Add ${command.count} hauler${command.count === 1 ? '' : 's'}`;
+  }
+}
+
 export function crossingQueueCount(
   scenario: Scenario,
   state: WorldState,
