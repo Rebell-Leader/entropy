@@ -1,21 +1,104 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DebugCanvas } from './DebugCanvas';
 import { FactoryScene } from './FactoryScene';
-import { getClientScenario, getSimState, setClientSpeed } from './sim-client';
+import {
+  FORECAST_HORIZON,
+  crossingQueueCount,
+  forecastExports,
+  presetsFor,
+  type InterventionPreset,
+} from './interventions';
+import {
+  getClientHost,
+  getClientScenario,
+  getSimState,
+  setClientSpeed,
+} from './sim-client';
 import { useUiStore, type SimSpeed } from './store';
+
+let commandSequence = 0;
 
 export function App(): React.ReactElement {
   const [view, setView] = useState<'scene' | 'debug'>('scene');
   const tick = useUiStore((state) => state.tick);
   const speed = useUiStore((state) => state.speed);
   const providerLabel = useUiStore((state) => state.providerLabel);
-  const state = getSimState();
+  const selectedEntity = useUiStore((state) => state.selectedEntity);
+  const forecast = useUiStore((state) => state.forecast);
+  const preview = useUiStore((state) => state.preview);
+  const message = useUiStore((state) => state.message);
   const scenario = getClientScenario();
+  const state = getSimState();
   const batteryPct =
     state === null || scenario.power.batteryCap <= 0
       ? 0
       : Math.floor((state.battery * 100) / scenario.power.batteryCap);
   const isDay = tick % scenario.day.lengthTicks < scenario.day.lightTicks;
+  const presets = presetsFor(scenario, selectedEntity);
+  const centralQueue =
+    state === null ? 0 : crossingQueueCount(scenario, state, 'bridge_central');
+  const southQueue =
+    state === null ? 0 : crossingQueueCount(scenario, state, 'bridge_south');
+
+  useEffect(() => {
+    const current = getSimState();
+    if (current === null) return;
+    let cancelled = false;
+    void forecastExports(scenario, current).then((value) => {
+      if (!cancelled) useUiStore.getState().setForecast(value);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [scenario]);
+
+  async function handlePreset(preset: InterventionPreset): Promise<void> {
+    const current = getSimState();
+    if (current === null) return;
+    useUiStore.getState().setMessage('computing forecast…');
+    useUiStore.getState().setPreview(null);
+    try {
+      const baselineExports = await forecastExports(scenario, current);
+      const previewExports = await forecastExports(scenario, current, preset.command);
+      useUiStore.getState().setPreview({
+        label: preset.label,
+        command: preset.command,
+        baselineExports,
+        previewExports,
+        horizon: FORECAST_HORIZON,
+      });
+      useUiStore.getState().setMessage(null);
+    } catch (error) {
+      useUiStore.getState().setMessage(
+        `forecast failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  async function handleConfirm(): Promise<void> {
+    const currentPreview = useUiStore.getState().preview;
+    const host = getClientHost();
+    const current = getSimState();
+    if (currentPreview === null || host === null || current === null) return;
+    commandSequence += 1;
+    const result = await host.command({
+      id: `ui-command-${Date.now()}-${commandSequence}`,
+      expectedRevision: current.revision,
+      cmd: currentPreview.command,
+    });
+    if (result.ok) {
+      useUiStore.getState().setMessage(`accepted · effective tick ${result.effectiveTick}`);
+      useUiStore.getState().setForecast(currentPreview.previewExports);
+      useUiStore.getState().setPreview(null);
+    } else {
+      useUiStore.getState().setMessage(`rejected: ${result.reason}`);
+    }
+  }
+
+  function handleCancel(): void {
+    useUiStore.getState().setPreview(null);
+    useUiStore.getState().setMessage(null);
+  }
 
   return (
     <div className="app-shell">
@@ -30,6 +113,16 @@ export function App(): React.ReactElement {
         <div className="metric">
           battery <strong>{batteryPct}%</strong> <span className="tag">live</span>
         </div>
+        <div className="metric">
+          central queue <strong>{centralQueue}</strong> <span className="tag">live</span>
+        </div>
+        <div className="metric">
+          south queue <strong>{southQueue}</strong> <span className="tag">live</span>
+        </div>
+        <div className="metric">
+          forecast <strong>{forecast ?? '…'}</strong>/{FORECAST_HORIZON}{' '}
+          <span className="tag">forecast</span>
+        </div>
         <div className="metric">{isDay ? 'day' : 'night'}</div>
         <div className="metric">
           policy <strong>{state?.settings.routing ?? 'shortest'}</strong>
@@ -38,6 +131,51 @@ export function App(): React.ReactElement {
       </header>
       <main className="stage">
         {view === 'scene' ? <FactoryScene /> : <DebugCanvas />}
+        <aside className="intervention-panel">
+          <div className="panel-title">
+            Selected {selectedEntity.kind} · <strong>{selectedEntity.id}</strong>
+          </div>
+          <div className="preset-list">
+            {presets.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                className={preview?.label === preset.label ? 'active' : ''}
+                onClick={() => void handlePreset(preset)}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+          {preview !== null ? (
+            <div className="preview-box">
+              <div className="preview-title">{preview.label}</div>
+              <div>
+                baseline forecast <strong>+{preview.baselineExports}</strong> →{' '}
+                <strong>+{preview.previewExports}</strong> over {preview.horizon} ticks{' '}
+                <span className="tag">forecast</span>
+              </div>
+              {selectedEntity.kind === 'crossing' ? (
+                <div>
+                  queue now{' '}
+                  <strong>
+                    {crossingQueueCount(scenario, state ?? getSimState()!, selectedEntity.id)}
+                  </strong>{' '}
+                  <span className="tag">live</span>
+                </div>
+              ) : null}
+              <div className="preview-actions">
+                <button type="button" className="confirm" onClick={() => void handleConfirm()}>
+                  Confirm
+                </button>
+                <button type="button" onClick={handleCancel}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : null}
+          {message !== null ? <div className="message">{message}</div> : null}
+        </aside>
       </main>
       <footer className="controls">
         <button type="button" onClick={() => setClientSpeed(speed === 0 ? 1 : 0)}>

@@ -72,6 +72,99 @@ body,
   flex: 1;
   min-height: 0;
   position: relative;
+  overflow: hidden;
+}
+
+.intervention-panel {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  width: 310px;
+  max-width: calc(100% - 28px);
+  background: rgba(7, 18, 30, 0.92);
+  border: 1px solid #24425b;
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.panel-title {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.panel-title strong {
+  color: #f8fafc;
+}
+
+.preset-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.preset-list button,
+.preview-actions button {
+  text-align: left;
+  background: #12263a;
+  color: #e2e8f0;
+  border: 1px solid #2b4a64;
+  border-radius: 5px;
+  padding: 7px 9px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.preset-list button:hover,
+.preview-actions button:hover {
+  border-color: #38bdf8;
+}
+
+.preset-list button.active {
+  border-color: #fbbf24;
+  color: #fde68a;
+}
+
+.preview-box {
+  background: #0d2032;
+  border: 1px solid #2b4a64;
+  border-radius: 6px;
+  padding: 9px;
+  font-size: 12px;
+  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.preview-title {
+  font-weight: 700;
+  color: #7dd3fc;
+}
+
+.preview-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.preview-actions button {
+  flex: 1;
+  text-align: center;
+}
+
+.preview-actions button.confirm {
+  background: #0ea5e0;
+  border-color: #38bdf8;
+  color: #04121c;
+  font-weight: 700;
+}
+
+.message {
+  font-size: 11px;
+  color: #fbbf24;
 }
 
 .debug-canvas {

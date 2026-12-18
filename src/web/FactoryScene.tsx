@@ -67,6 +67,8 @@ export function FactoryScene(): React.ReactElement {
 
 function SceneContent(): React.ReactElement {
   useUiStore((state) => state.tick);
+  const selectedEntity = useUiStore((state) => state.selectedEntity);
+  const selectEntity = useUiStore((state) => state.selectEntity);
   const scenario = getClientScenario();
   const state = getSimState();
   const bridges = useMemo(() => bridgeSpecs(scenario), [scenario]);
@@ -92,20 +94,35 @@ function SceneContent(): React.ReactElement {
       {bridges.map((bridge) => {
         const crossingIndex = scenario.crossings.findIndex((c) => c.id === bridge.id);
         const open = state === null || state.crossingOpen[crossingIndex] !== false;
+        const selected =
+          selectedEntity.kind === 'crossing' && selectedEntity.id === bridge.id;
         return (
-          <mesh
+          <group
             key={bridge.id}
             position={[bridge.x, 0.12, bridge.z]}
             rotation={[0, bridge.rotation, 0]}
           >
-            <boxGeometry args={[bridge.length, 0.12, 0.62]} />
-            <meshStandardMaterial
-              color={open ? '#94a3b8' : '#ef4444'}
-              emissive={open ? '#000000' : '#7f1d1d'}
-              emissiveIntensity={open ? 0 : 0.8}
-              roughness={0.7}
-            />
-          </mesh>
+            <mesh
+              onClick={(event) => {
+                event.stopPropagation();
+                selectEntity({ kind: 'crossing', id: bridge.id });
+              }}
+            >
+              <boxGeometry args={[bridge.length, 0.12, 0.62]} />
+              <meshStandardMaterial
+                color={open ? '#94a3b8' : '#ef4444'}
+                emissive={open ? '#000000' : '#7f1d1d'}
+                emissiveIntensity={open ? 0 : 0.8}
+                roughness={0.7}
+              />
+            </mesh>
+            {selected ? (
+              <mesh position={[0, 0.1, 0]}>
+                <boxGeometry args={[bridge.length + 0.18, 0.16, 0.74]} />
+                <meshBasicMaterial color="#fbbf24" wireframe />
+              </mesh>
+            ) : null}
+          </group>
         );
       })}
 
@@ -118,17 +135,33 @@ function SceneContent(): React.ReactElement {
         const color = machineStatusColor(status);
         const height = def.kind === 'dock' ? 0.5 : def.kind === 'assembly' ? 0.95 : 0.72;
         const powered = status === 'running';
+        const selected =
+          selectedEntity.kind === 'machine' && selectedEntity.id === def.id;
         return (
-          <mesh key={def.id} position={[x, height / 2, z]}>
-            <boxGeometry args={[0.92, height, 0.92]} />
-            <meshStandardMaterial
-              color={color}
-              emissive={color}
-              emissiveIntensity={powered ? 0.35 : 0.05}
-              roughness={0.55}
-              metalness={0.15}
-            />
-          </mesh>
+          <group key={def.id} position={[x, 0, z]}>
+            <mesh
+              position={[0, height / 2, 0]}
+              onClick={(event) => {
+                event.stopPropagation();
+                selectEntity({ kind: 'machine', id: def.id });
+              }}
+            >
+              <boxGeometry args={[0.92, height, 0.92]} />
+              <meshStandardMaterial
+                color={color}
+                emissive={color}
+                emissiveIntensity={powered ? 0.35 : 0.05}
+                roughness={0.55}
+                metalness={0.15}
+              />
+            </mesh>
+            {selected ? (
+              <mesh position={[0, height + 0.12, 0]}>
+                <boxGeometry args={[1.08, 0.08, 1.08]} />
+                <meshBasicMaterial color="#fbbf24" />
+              </mesh>
+            ) : null}
+          </group>
         );
       })}
 

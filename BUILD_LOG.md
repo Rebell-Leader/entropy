@@ -251,3 +251,10 @@
 - Built: `src/web/scene-utils.ts` (centered grid→world mapping, unit node/edge positions, previous→latest unit interpolation, cargo/status colors); `src/web/FactoryScene.tsx` (R3F `Canvas` with ground plane, river band, bridges reflecting crossing open/closed state, machine boxes colored/emissive by power/status, and haulers as one `InstancedMesh` updated in `useFrame` with interpolated positions and per-instance cargo colors); `src/web/sim-client.ts` tracks previous state + last update time and exposes `getSimInterpolation()`; `src/web/App.tsx` defaults to the 3D scene with a 2D debug toggle. Added `tests/web-scene.test.ts` (4 tests) for coordinate mapping, node/edge placement, interpolation and colors. 304 tests total.
 - Verified `npm run check` green (typecheck + 304 tests) and `npm run build` succeeds (147 modules; Vite reports expected large three.js chunk warning). Scene uses one `InstancedMesh` for all haulers and updates matrices/colors in `useFrame`.
 - Failed: nothing failed on first run.
+
+## 2026-12-18 10:16 CET · obi · WP5 step 3
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Built: `src/web/interventions.ts` (three presets per selected crossing/machine, crossing queue count, local policy forecast via `LocalRolloutHost`, preview with optional command applied on a fork, horizon 1,200); `src/web/store.ts` UI state for selected entity, forecast, preview and message; `src/web/FactoryScene.tsx` clickable bridges/machines with selection highlight; `src/web/App.tsx` HUD queue for central/south crossings, live forecast, intervention panel with preset preview (baseline vs command forecast), confirm/cancel and command envelope with `expectedRevision`; `src/web/main.tsx` awaits sim start before mounting. Added `tests/web-interventions.test.ts` (4 tests) for crossing/machine presets, queue counting and lower closure forecast. 308 tests total.
+- Verified `npm run check` green (typecheck + 308 tests) and `npm run build` succeeds (157 modules; expected three.js chunk-size warning).
+- Failed: nothing failed.
