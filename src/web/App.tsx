@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { PlayerCommand } from '../contracts';
 import { CandidateTray } from './CandidateTray';
 import { CodeView } from './CodeView';
@@ -6,7 +6,7 @@ import { CommitBanner } from './CommitBanner';
 import { DebugCanvas } from './DebugCanvas';
 import { FactoryScene } from './FactoryScene';
 import { LiveChart } from './LiveChart';
-import { requestCommand, transcribeAudio } from './command-client';
+import { requestCommand } from './command-client';
 import {
   FORECAST_HORIZON,
   crossingQueueCount,
@@ -51,15 +51,6 @@ export function App(): React.ReactElement {
   const [commandBusy, setCommandBusy] = useState(false);
   const [commandClarify, setCommandClarify] = useState<string | null>(null);
   const [commandOptions, setCommandOptions] = useState<PlayerCommand[]>([]);
-  const [voiceStatus, setVoiceStatus] = useState<string | null>(null);
-  const [recording, setRecording] = useState(false);
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
-  const supportsVoice =
-    typeof navigator !== 'undefined' &&
-    typeof navigator.mediaDevices?.getUserMedia === 'function' &&
-    typeof MediaRecorder !== 'undefined';
   const tick = useUiStore((state) => state.tick);
   const speed = useUiStore((state) => state.speed);
   const providerLabel = useUiStore((state) => state.providerLabel);
@@ -109,9 +100,6 @@ export function App(): React.ReactElement {
     return () => {
       unsubscribe();
       disposeSearchClient();
-      const recorder = recorderRef.current;
-      if (recorder !== null && recorder.state !== 'inactive') recorder.stop();
-      streamRef.current?.getTracks().forEach((track) => track.stop());
     };
   }, []);
 
@@ -163,63 +151,6 @@ export function App(): React.ReactElement {
       setCommandClarify(error instanceof Error ? error.message : String(error));
     } finally {
       setCommandBusy(false);
-    }
-  }
-
-  async function startVoice(): Promise<void> {
-    if (recording) return;
-    if (!supportsVoice) {
-      setVoiceStatus('Voice needs Chrome on desktop with a microphone.');
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
-      const recorder = new MediaRecorder(stream);
-      chunksRef.current = [];
-      recorder.ondataavailable = (event) => {
-        if (event.data.size > 0) chunksRef.current.push(event.data);
-      };
-      recorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, {
-          type: recorder.mimeType || 'audio/webm',
-        });
-        stream.getTracks().forEach((track) => track.stop());
-        streamRef.current = null;
-        recorderRef.current = null;
-        setRecording(false);
-        void handleTranscription(blob);
-      };
-      recorderRef.current = recorder;
-      setRecording(true);
-      setVoiceStatus('recording… release to send');
-      recorder.start();
-    } catch (error) {
-      setRecording(false);
-      setVoiceStatus(
-        `microphone failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-  }
-
-  function stopVoice(): void {
-    const recorder = recorderRef.current;
-    if (recorder !== null && recorder.state !== 'inactive') recorder.stop();
-  }
-
-  async function handleTranscription(audio: Blob): Promise<void> {
-    setVoiceStatus('transcribing…');
-    try {
-      const text = await transcribeAudio(audio);
-      if (text.trim().length === 0) {
-        setVoiceStatus('no speech heard');
-        return;
-      }
-      setCommandText(text);
-      setVoiceStatus(`heard: “${text}”`);
-      await handleCommandText(text);
-    } catch (error) {
-      setVoiceStatus(error instanceof Error ? error.message : String(error));
     }
   }
 
@@ -371,34 +302,6 @@ export function App(): React.ReactElement {
               </div>
             ) : null}
           </div>
-          {supportsVoice && providerLabel === 'live' ? (
-            <div className="voice-command">
-              <div className="panel-title">
-                Voice command <span className="tag">desktop</span>
-              </div>
-              <button
-                type="button"
-                className={`push-to-talk ${recording ? 'recording' : ''}`}
-                onPointerDown={(event) => {
-                  event.preventDefault();
-                  void startVoice();
-                }}
-                onPointerUp={(event) => {
-                  event.preventDefault();
-                  stopVoice();
-                }}
-                onPointerLeave={() => {
-                  if (recording) stopVoice();
-                }}
-                onPointerCancel={() => {
-                  if (recording) stopVoice();
-                }}
-              >
-                {recording ? 'Release to send' : 'Push to talk'}
-              </button>
-              {voiceStatus !== null ? <div className="message">{voiceStatus}</div> : null}
-            </div>
-          ) : null}
           {preview !== null ? (
             <div className="preview-box">
               <div className="preview-title">{preview.label}</div>

@@ -56,7 +56,7 @@ docker run --rm -p 3000:3000 -e PORT=3000 -e PROVIDER_DEFAULT=fixture entropy
 ## Text and voice commands
 
 - `POST /api/command` accepts `{text, selectedEntity, validTargets}`, parses with Zod, retries a live model call once, and returns `{command}` or `{clarify, options}`. In fixture mode a deterministic parser handles the supported verbs. The left panel previews the command forecast before Confirm.
-- `POST /api/transcribe` accepts webm/opus or wav audio up to 15 seconds and forwards it to the Fireworks Whisper endpoint when live mode and an API key are configured. The desktop push-to-talk button appears only in live mode and feeds the transcript into the text-command path. Audio is not stored.
+- `POST /api/transcribe` accepts webm/opus or wav audio up to 15 seconds and forwards it to the Fireworks Whisper endpoint when live mode and an API key are configured. The desktop push-to-talk UI is cut for this build because the audio upstream returned 503/403 in testing; the server path remains tested and ready. Audio is not stored.
 
 ## Measured results
 
