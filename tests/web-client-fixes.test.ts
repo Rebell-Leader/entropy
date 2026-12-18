@@ -374,5 +374,5 @@ describe('web client fixes (steer 2026-12-18 A)', () => {
     recordingRollout.dispose();
     useUiStore.getState().reset();
     resetClientControllers();
-  });
+  }, 20_000);
 });

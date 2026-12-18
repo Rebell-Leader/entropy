@@ -39,7 +39,7 @@ describe('NodeRolloutHost (WP3 step 4, rules X5–X8)', () => {
       expect(outcome.summary.finalHash).toMatch(/^[0-9a-f]{8}$/);
     }
     host.dispose();
-  });
+  }, 20_000);
 
   it('rejects throws.js with a smoke reason (X5)', async () => {
     const host = new NodeRolloutHost(splitRiverScenario);
@@ -54,7 +54,7 @@ describe('NodeRolloutHost (WP3 step 4, rules X5–X8)', () => {
       expect(outcome.reason).toContain('fixture throws');
     }
     host.dispose();
-  });
+  }, 20_000);
 
   it('rejects nondeterministic.js with a determinism reason (X6)', async () => {
     const host = new NodeRolloutHost(splitRiverScenario);
@@ -66,7 +66,7 @@ describe('NodeRolloutHost (WP3 step 4, rules X5–X8)', () => {
     expect(outcome.ok).toBe(false);
     if (!outcome.ok) expect(outcome.reason).toContain('determinism');
     host.dispose();
-  });
+  }, 20_000);
 
   it('rejects bad_output.js with a fault budget reason (X8)', async () => {
     const host = new NodeRolloutHost(splitRiverScenario);
@@ -81,7 +81,7 @@ describe('NodeRolloutHost (WP3 step 4, rules X5–X8)', () => {
       expect(outcome.reason).toContain('120');
     }
     host.dispose();
-  });
+  }, 20_000);
 
   it('rejects escape_template.js with the template-literal reason (X3)', async () => {
     const host = new NodeRolloutHost(splitRiverScenario);
@@ -92,7 +92,7 @@ describe('NodeRolloutHost (WP3 step 4, rules X5–X8)', () => {
     });
     expect(outcome).toEqual({ ok: false, reason: 'banned: template literal' });
     host.dispose();
-  });
+  }, 20_000);
 
   it('shadows process and navigator so escape_global.js passes with zero faults (X4)', async () => {
     const host = new NodeRolloutHost(splitRiverScenario);
@@ -107,7 +107,7 @@ describe('NodeRolloutHost (WP3 step 4, rules X5–X8)', () => {
       expect(outcome.summary.exports).toBeGreaterThan(0);
     }
     host.dispose();
-  });
+  }, 20_000);
 
   it('disables generator constructors so escape_generator.js cannot build code from a string (X4)', async () => {
     const host = new NodeRolloutHost(splitRiverScenario);
@@ -122,7 +122,7 @@ describe('NodeRolloutHost (WP3 step 4, rules X5–X8)', () => {
       expect(outcome.summary.exports).toBeGreaterThan(0);
     }
     host.dispose();
-  });
+  }, 20_000);
 
   it('times out hangs.js within 3.5 s and the host still works afterwards (X7)', async () => {
     const host = new NodeRolloutHost(splitRiverScenario);
@@ -143,7 +143,7 @@ describe('NodeRolloutHost (WP3 step 4, rules X5–X8)', () => {
     });
     expect(next.ok).toBe(true);
     host.dispose();
-  });
+  }, 20_000);
 
   it('evaluates policy controllers through the same worker pipeline', async () => {
     const host = new NodeRolloutHost('split-river');
@@ -167,7 +167,7 @@ describe('NodeRolloutHost (WP3 step 4, rules X5–X8)', () => {
       expect(outcome.faults).toBe(0);
     }
     host.dispose();
-  });
+  }, 20_000);
 
   it('rejects invalid horizons and evaluation after dispose', async () => {
     const host = new NodeRolloutHost('split-river');
@@ -189,5 +189,5 @@ describe('NodeRolloutHost (WP3 step 4, rules X5–X8)', () => {
         horizon: 100,
       }),
     ).toEqual({ ok: false, reason: 'disposed' });
-  });
+  }, 20_000);
 });

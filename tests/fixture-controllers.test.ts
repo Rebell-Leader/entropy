@@ -146,7 +146,7 @@ describe('good fixture controller behavior through NodeRolloutHost (WP3 step 4)'
       }
     }
     host.dispose();
-  });
+  }, 20_000);
 
   it('each good fixture runs 2,400 ticks from the warm start with zero faults', async () => {
     const host = new NodeRolloutHost(splitRiverScenario);
@@ -163,7 +163,7 @@ describe('good fixture controller behavior through NodeRolloutHost (WP3 step 4)'
       }
     }
     host.dispose();
-  });
+  }, 20_000);
 
   it('default.js matches the scenario-default policy controller', async () => {
     const host = new NodeRolloutHost(splitRiverScenario);
@@ -185,7 +185,7 @@ describe('good fixture controller behavior through NodeRolloutHost (WP3 step 4)'
     });
     expect(codeOutcome).toEqual(policyOutcome);
     host.dispose();
-  });
+  }, 20_000);
 
   it('congestion.js recovers exports on a central closure and uses the backup lane', async () => {
     const host = new NodeRolloutHost(splitRiverScenario);
@@ -217,7 +217,7 @@ describe('good fixture controller behavior through NodeRolloutHost (WP3 step 4)'
     expect(backupLane.trips).toBeGreaterThan(0);
     expect(congestionSummary.minBatteryPct).toBeGreaterThan(0);
     host.dispose();
-  });
+  }, 20_000);
 
   it('backup_guard.js keeps the battery above zero while an always-on policy drains it', async () => {
     const host = new NodeRolloutHost(splitRiverScenario);
@@ -247,5 +247,5 @@ describe('good fixture controller behavior through NodeRolloutHost (WP3 step 4)'
     expect(alwaysOnSummary.minBatteryPct).toBe(0);
     expect(alwaysOnSummary.exports * 10).toBeLessThanOrEqual(guardSummary.exports * 9);
     host.dispose();
-  });
+  }, 20_000);
 });

@@ -346,3 +346,11 @@
 - Built Q6: added a `@media (min-width: 1440px)` rule that puts the HUD on one row with smaller gaps and tags, letting the canvas take the freed height.
 - Tests: added `buildForecastSeries` coverage, forecast replacement at the same tick, committed forecast labels, right-quarter label anchoring, and `resetClientSim` behavior. `npm run check` green (42 files, 365 tests); `npm run build` succeeds.
 - Deployed commit `ab27a6f` to Render as `dep-dcildougekts73femdd0` (succeeded); public `/api/health` reports `{"ok":true,"provider":"live"}` and client asset `index-D5jrMoyx.js` returns 200.
+
+## 2026-12-18 21:16 CET · obi · WP6 check after Q1–Q6 (R1)
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Built R1: added explicit 20,000 ms timeouts to 24 tests that spawn rollout workers — 5 in `tests/fixture-controllers.test.ts`, 10 in `tests/node-rollout-host.test.ts`, 6 in `tests/search-loop.test.ts`, the named test in `tests/web-client-fixes.test.ts`, and 2 in `tests/worker-hosts.test.ts`; no assertions changed.
+- Verified: `npm run check` green (42 files, 365 tests, 5.20 s).
+- Render check: service `srv-dciif129lscs73dsaq9g` reports `not_suspended` and latest deploy `dep-dcile4ks728c738i4tag` (commit `0869614`) status `live`; `GET https://entropy-oxj9.onrender.com/api/health` returned HTTP 502 (`x-render-routing: no-deploy`) before and after `render restart`. App logs show startup at 15:54 and port detection at 15:59, none after.
+- Failed: nothing in `npm run check`.

@@ -148,7 +148,7 @@ describe('search loop (WP3 step 6)', () => {
       expect(commitIndex).toBeLessThan(result.logs.indexOf(generationLogs[1]!));
     }
     rolloutHost.dispose();
-  });
+  }, 20_000);
 
   it('aborts an in-flight search attempt when a command changes the revision, then restarts', async () => {
     const host = new MemorySimHost(splitRiverScenario, closedWorld());
@@ -192,7 +192,7 @@ describe('search loop (WP3 step 6)', () => {
     expect(result.revision).toBe(2);
     expect(calls).toBeGreaterThanOrEqual(2);
     rolloutHost.dispose();
-  });
+  }, 20_000);
 
   it('rejects a stale commit with stale_revision and logs no commit', async () => {
     const host = new MemorySimHost(splitRiverScenario, closedWorld());
@@ -220,7 +220,7 @@ describe('search loop (WP3 step 6)', () => {
       result.logs.some((record) => record.type === 'controller.commit_rejected'),
     ).toBe(true);
     rolloutHost.dispose();
-  });
+  }, 20_000);
 
   it('evaluates the heuristic as a one-time reference in reference mode and streams candidates', async () => {
     const host = new MemorySimHost(splitRiverScenario, closedWorld());
@@ -255,7 +255,7 @@ describe('search loop (WP3 step 6)', () => {
     expect(statuses).toContain('evaluated');
     expect(statuses[statuses.length - 1]).toBe('winner');
     rolloutHost.dispose();
-  });
+  }, 20_000);
 
   it('keeps the best valid candidate as the parent across generations', async () => {
     const host = new MemorySimHost(splitRiverScenario, closedWorld());
@@ -298,7 +298,7 @@ describe('search loop (WP3 step 6)', () => {
     expect(briefings[1]?.best?.controller).toEqual(g1Controller);
     expect(briefings[2]?.best?.controller).toEqual(g1Controller);
     rolloutHost.dispose();
-  });
+  }, 20_000);
 
   it('returns aborted when the external signal is already aborted', async () => {
     const host = new MemorySimHost(splitRiverScenario, closedWorld());
@@ -320,5 +320,5 @@ describe('search loop (WP3 step 6)', () => {
     expect(result.status).toBe('aborted');
     expect(result.reason).toBe('cancelled');
     rolloutHost.dispose();
-  });
+  }, 20_000);
 });

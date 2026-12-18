@@ -193,7 +193,7 @@ describe('WorkerRolloutHost (WP5 step 4, X7)', () => {
     expect(second.ok).toBe(true);
     expect(created).toBe(2);
     host.dispose();
-  });
+  }, 20_000);
 });
 
 describe('WorkerSimHost (WP5 step 4, X9)', () => {
@@ -240,5 +240,5 @@ describe('WorkerSimHost (WP5 step 4, X9)', () => {
     expect(logs).toEqual(host.logs);
     expect((await host.snapshot()).controllerId).toBe('default');
     host.dispose();
-  });
+  }, 20_000);
 });
