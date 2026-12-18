@@ -348,3 +348,11 @@ Medians:
 - Hosting is Render's free plan: it spins down after 15 minutes without traffic and the next request takes about a minute (https://render.com/articles/do-render-apps-sleep-or-have-cold-starts). Decision needed before judging: paid instance or a keep-alive.
 - Voice cut: the audio endpoint answered 503 / 403 for the Nexus key (build log 13:29). Recorded as cut, endpoint kept.
 - Remaining before freeze: `build/STEER.md` P1–P6, XR clip box, chart figure from the suite, README check, video.
+
+## 2026-12-18 16:45 CET · fourth look at the page, live mode (reviewer)
+
+- Central bridge closed 3 min: first controller committed after 1.80 s (`deepseek-v4p1-flash-1214-ultrafast`), winner forecast 41 vs 32 for the running controller, hand-written reference 39.
+- Fixed since the third look: number formatting; chart has a forecast zone and legend.
+- Open: forecast lines not actually drawn; HUD forecast (29) disagrees with the card (41 vs 32); Iron mine label missing, Assembly label hidden, right-edge labels clipped; no reset button. Sent through `build/STEER.md` Q1–Q6.
+- Hosting: free plan kept, cold start to be stated in the README (Airat's decision).
+- XR: optional 3-hour box on Saturday after the web polish, with a 90-minute gate; notes added to `build/WP7-extras.md`.
