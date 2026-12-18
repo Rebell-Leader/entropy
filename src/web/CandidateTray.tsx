@@ -1,22 +1,16 @@
 import { useEffect, useState } from 'react';
 import type { Candidate } from '../contracts';
 import {
-  candidateForecastLabel,
+  candidateCardForecastLabel,
+  candidateDisplayStatus,
   candidateModelLabel,
   candidateReasonLabel,
+  candidateStatusClass,
   candidateTimingLabel,
-  exportsForecastLabel,
   sortCandidatesForTray,
   sparklinePoints,
 } from './candidate-utils';
 import { useUiStore } from './store';
-
-function statusClass(status: Candidate['status']): string {
-  if (status === 'winner') return 'status-winner';
-  if (status === 'invalid' || status === 'stale') return 'status-invalid';
-  if (status === 'tie') return 'status-tie';
-  return '';
-}
 
 function CandidateSparkline({
   candidate,
@@ -60,6 +54,7 @@ export function CandidateTray(): React.ReactElement {
   const lastCommandAt = useUiStore((state) => state.lastCommandAt);
   const referenceMode = useUiStore((state) => state.referenceMode);
   const heuristicReferenceExports = useUiStore((state) => state.heuristicReferenceExports);
+  const candidateForecasts = useUiStore((state) => state.candidateForecasts);
   const selectedCandidateId = useUiStore((state) => state.selectedCandidateId);
   const selectCandidate = useUiStore((state) => state.selectCandidate);
   const commitForecast = useUiStore((state) => state.commitForecast);
@@ -105,19 +100,22 @@ export function CandidateTray(): React.ReactElement {
           </div>
         ) : (
           visibleCandidates.map((candidate) => {
+            const liveCandidateId = commitForecast?.candidateId ?? null;
+            const displayStatus = candidateDisplayStatus(candidate, liveCandidateId);
             const actual =
               commitForecast?.candidateId === candidate.id
                 ? commitForecast.actualExports
                 : null;
-            const committedForecast =
-              commitForecast?.candidateId === candidate.id
-                ? commitForecast.forecastExports
-                : null;
+            const forecastLabel = candidateCardForecastLabel(
+              candidate,
+              candidateForecasts,
+              incumbentExports,
+            );
             return (
               <button
                 key={candidate.id}
                 type="button"
-                className={`candidate-card ${statusClass(candidate.status)} ${
+                className={`candidate-card ${candidateStatusClass(displayStatus)} ${
                   selectedCandidateId === candidate.id ? 'selected' : ''
                 }`}
                 onClick={() => selectCandidate(candidate.id)}
@@ -125,7 +123,7 @@ export function CandidateTray(): React.ReactElement {
                 <div className="candidate-top">
                   <span className="origin">{candidate.origin}</span>
                   <span className="model">{candidateModelLabel(candidate)}</span>
-                  <span className="status">{candidate.status}</span>
+                  <span className="status">{displayStatus}</span>
                 </div>
                 <div className="candidate-timing">
                   {candidateTimingLabel(candidate, secondsSinceCommand)}
@@ -147,18 +145,9 @@ export function CandidateTray(): React.ReactElement {
                     <span>
                       actual <strong>{actual}</strong> <span className="tag">live</span>
                     </span>
-                  ) : committedForecast !== null ? (
-                    <span>
-                      forecast{' '}
-                      <strong>
-                        {exportsForecastLabel(committedForecast, incumbentExports)}
-                      </strong>{' '}
-                      <span className="tag">forecast</span>
-                    </span>
                   ) : (
                     <span>
-                      forecast{' '}
-                      <strong>{candidateForecastLabel(candidate, incumbentExports)}</strong>{' '}
+                      forecast <strong>{forecastLabel}</strong>{' '}
                       <span className="tag">forecast</span>
                     </span>
                   )}

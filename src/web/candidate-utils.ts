@@ -24,6 +24,36 @@ export function candidateForecastLabel(
   return exportsForecastLabel(candidate.rollout.exports, incumbentExports);
 }
 
+export function candidateCardForecastLabel(
+  candidate: Candidate,
+  candidateForecasts: Record<string, number>,
+  incumbentExports: number | null,
+): string {
+  const own = Object.prototype.hasOwnProperty.call(candidateForecasts, candidate.id)
+    ? candidateForecasts[candidate.id]!
+    : candidate.rollout?.exports ?? null;
+  if (own === null) return '—';
+  return exportsForecastLabel(own, incumbentExports);
+}
+
+export type CandidateDisplayStatus = Candidate['status'] | 'replaced';
+
+export function candidateDisplayStatus(
+  candidate: Candidate,
+  liveCandidateId: string | null,
+): CandidateDisplayStatus {
+  if (candidate.status === 'winner' && candidate.id !== liveCandidateId) return 'replaced';
+  return candidate.status;
+}
+
+export function candidateStatusClass(status: CandidateDisplayStatus): string {
+  if (status === 'winner') return 'status-winner';
+  if (status === 'replaced') return 'status-replaced';
+  if (status === 'invalid' || status === 'stale') return 'status-invalid';
+  if (status === 'tie') return 'status-tie';
+  return '';
+}
+
 export function candidateReasonLabel(candidate: Candidate): string {
   if (candidate.invalidReason !== null) return candidate.invalidReason;
   if (candidate.status === 'stale') return 'duplicate source or stale revision';

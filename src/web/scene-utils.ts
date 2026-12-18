@@ -98,17 +98,20 @@ export function entityDisplayName(kind: 'crossing' | 'machine', id: string): str
 }
 
 export const MACHINE_LABEL_OFFSETS: Record<string, [number, number]> = {
-  mine_iron: [1.4, -0.8],
-  smelter: [0, -1.1],
-  mine_copper: [1.3, 0.8],
-  refinery: [-1.4, -0.8],
-  mill: [-1.4, -0.8],
-  assembly: [-1.7, -1.0],
-  dock: [-1.8, -1.1],
-  mine_backup: [-1.8, -0.9],
+  mine_iron: [0, -1.5],
+  smelter: [0, 1.5],
+  mine_copper: [0, 1.5],
+  refinery: [0, -1.5],
+  mill: [0, 1.6],
+  assembly: [0, 1.6],
+  dock: [1.2, -1.5],
+  mine_backup: [-1.5, -1.0],
 };
 
+export const MACHINE_LABEL_Y = 2.05;
 export const BRIDGE_LABEL_OFFSET: [number, number] = [0, -1.5];
+const SCENE_TARGET_X = 16;
+const SCENE_TARGET_Z = 12;
 
 export function machineLabelPosition(
   scenario: Scenario,
@@ -150,8 +153,8 @@ export function gridToWorld(scenario: Scenario, x: number, y: number): [number, 
 }
 
 export function sceneCameraPosition(
-  targetX = 16,
-  targetZ = 12,
+  targetX = SCENE_TARGET_X,
+  targetZ = SCENE_TARGET_Z,
   pitchDegrees = SCENE_PITCH_DEGREES,
   distance = SCENE_CAMERA_DISTANCE,
 ): [number, number, number] {
@@ -175,6 +178,78 @@ export function sceneCameraZoom(
   const fitWidth = (canvasWidth * usable) / Math.max(1, mapWidth);
   const fitHeight = (canvasHeight * usable) / Math.max(1, projectedHeight);
   return Math.max(0.001, Math.min(fitWidth, fitHeight));
+}
+
+export function projectWorldToCanvas(
+  x: number,
+  y: number,
+  z: number,
+  canvasWidth: number,
+  canvasHeight: number,
+): { x: number; y: number } {
+  const zoom = sceneCameraZoom(canvasWidth, canvasHeight);
+  const pitch = (SCENE_PITCH_DEGREES * Math.PI) / 180;
+  const sin = Math.sin(pitch);
+  const cos = Math.cos(pitch);
+  const right = x - SCENE_TARGET_X;
+  const up = y * cos - (z - SCENE_TARGET_Z) * sin;
+  return {
+    x: canvasWidth / 2 + right * zoom,
+    y: canvasHeight / 2 - up * zoom,
+  };
+}
+
+export interface LabelRect {
+  id: string;
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+  centerX: number;
+  centerY: number;
+}
+
+export function labelRectSize(
+  name: string,
+  statusWord: string | null,
+): { width: number; height: number } {
+  const nameWidth = name.length * 6.2;
+  const statusWidth = statusWord === null ? 0 : 4 + statusWord.length * 5.4;
+  const width = 8 + 2 + 6 + 4 + nameWidth + statusWidth;
+  const height = 2 + 2 + Math.ceil(11 * 1.15);
+  return { width, height };
+}
+
+export function machineLabelRect(
+  scenario: Scenario,
+  machineId: string,
+  canvasWidth: number,
+  canvasHeight: number,
+  statusWord: string | null = null,
+): LabelRect | null {
+  const position = machineLabelPosition(scenario, machineId);
+  if (position === null) return null;
+  const center = projectWorldToCanvas(
+    position[0],
+    MACHINE_LABEL_Y,
+    position[1],
+    canvasWidth,
+    canvasHeight,
+  );
+  const size = labelRectSize(machineDisplayName(machineId), statusWord);
+  return {
+    id: machineId,
+    left: center.x - size.width / 2,
+    top: center.y - size.height / 2,
+    right: center.x + size.width / 2,
+    bottom: center.y + size.height / 2,
+    width: size.width,
+    height: size.height,
+    centerX: center.x,
+    centerY: center.y,
+  };
 }
 
 function nodePosition(scenario: Scenario, nodeId: string): { x: number; z: number } | null {

@@ -370,3 +370,4 @@ Medians:
 - Central bridge closed 3 min: first commit after 3.55 s, three commits, final forecast 41, hand-written reference 41. Third winner derived from the second (parent source shown). Model names on cards: `deepseek-v4p1-flash-1214…` and `glm-5p3`.
 - Q1–Q6 seen working: forecast lines drawn, HUD forecast equals the committed controller's, banner as a strip, "what changed" line on the card, reset button, layout at 1,280 × 720.
 - Open: a winner card's forecast changed from 37 to 41 after later commits; three cards labelled "winner"; Iron mine label missing and Assembly label cut off. Sent through `build/STEER.md` S1–S3.
+- Hosting: the Render service at https://entropy-oxj9.onrender.com is retired; https://entropy-ten-pied.vercel.app is the public demo.

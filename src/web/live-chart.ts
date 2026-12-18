@@ -40,6 +40,7 @@ export interface ChartTracker {
     withoutChangeWindows: number[],
     withChangeWindows: number[],
   ): boolean;
+  clearForecasts(): void;
   snapshot(): ChartData;
 }
 
@@ -211,26 +212,29 @@ export function createChartTracker(initialState: WorldState): ChartTracker {
         if (samples[i]!.tick <= tick) anchorRate = samples[i]!.exportsPerMinute;
         else break;
       }
-      const forecast: ChartForecast = {
-        tick,
-        withoutChange: buildForecastSeries(tick, withoutChangeWindows, anchorRate),
-        withChange: buildForecastSeries(tick, withChangeWindows, anchorRate),
-      };
-      const existingIndex = forecasts.findIndex((entry) => entry.tick === tick);
-      if (existingIndex >= 0) {
-        forecasts[existingIndex] = forecast;
+      const withChange = buildForecastSeries(tick, withChangeWindows, anchorRate);
+      const first = forecasts[0];
+      if (first === undefined || first.tick === tick) {
+        forecasts.splice(
+          0,
+          forecasts.length,
+          {
+            tick,
+            withoutChange: buildForecastSeries(tick, withoutChangeWindows, anchorRate),
+            withChange,
+          },
+        );
       } else {
-        forecasts.push(forecast);
+        forecasts.splice(0, forecasts.length, {
+          tick: first.tick,
+          withoutChange: first.withoutChange,
+          withChange,
+        });
       }
-      forecasts.sort((a, b) => a.tick - b.tick);
-      while (
-        forecasts.length > 0 &&
-        forecasts[0]!.tick < currentTick - (CHART_WINDOW_TICKS + CHART_FORECAST_TICKS)
-      ) {
-        forecasts.shift();
-      }
-      while (forecasts.length > 4) forecasts.shift();
       return true;
+    },
+    clearForecasts(): void {
+      forecasts.length = 0;
     },
     snapshot(): ChartData {
       return {

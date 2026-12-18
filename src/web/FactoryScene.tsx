@@ -6,6 +6,7 @@ import type { Scenario, WorldState } from '../contracts';
 import {
   BRIDGE_LABEL_OFFSET,
   MACHINE_LABEL_OFFSETS,
+  MACHINE_LABEL_Y,
   cargoColor,
   crossingDisplayName,
   gridToWorld,
@@ -377,7 +378,7 @@ function SceneContent(): React.ReactElement {
               </mesh>
             ) : null}
             <Html
-              position={[labelOffset[0], 2.05, labelOffset[1]]}
+              position={[labelOffset[0], MACHINE_LABEL_Y, labelOffset[1]]}
               center
               pointerEvents="none"
               zIndexRange={[10, 0]}

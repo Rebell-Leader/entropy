@@ -54,6 +54,7 @@ interface UiState {
   referenceMode: boolean;
   heuristicReferenceExports: number | null;
   candidates: Candidate[];
+  candidateForecasts: Record<string, number>;
   incumbentExports: number | null;
   selectedCandidateId: string | null;
   lastCommandAt: number | null;
@@ -83,6 +84,7 @@ interface UiState {
   }) => void;
   beginSearch: (at: number, referenceMode: boolean) => void;
   upsertCandidate: (candidate: Candidate) => void;
+  recordCandidateForecast: (candidateId: string, forecastExports: number) => void;
   setHeuristicReference: (exports: number | null) => void;
   selectCandidate: (id: string | null) => void;
   markCommandAccepted: (at: number) => void;
@@ -114,6 +116,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   referenceMode: false,
   heuristicReferenceExports: null,
   candidates: [],
+  candidateForecasts: {},
   incumbentExports: null,
   selectedCandidateId: null,
   lastCommandAt: null,
@@ -151,6 +154,7 @@ export const useUiStore = create<UiState>((set, get) => ({
       referenceMode,
       heuristicReferenceExports: null,
       candidates: [],
+      candidateForecasts: {},
       incumbentExports: null,
       selectedCandidateId: null,
     }),
@@ -166,6 +170,10 @@ export const useUiStore = create<UiState>((set, get) => ({
         : get().incumbentExports;
     set({ candidates: next, incumbentExports });
   },
+  recordCandidateForecast: (candidateId, forecastExports) =>
+    set((state) => ({
+      candidateForecasts: { ...state.candidateForecasts, [candidateId]: forecastExports },
+    })),
   setHeuristicReference: (heuristicReferenceExports) => set({ heuristicReferenceExports }),
   selectCandidate: (selectedCandidateId) => set({ selectedCandidateId }),
   markCommandAccepted: (at) =>
@@ -221,6 +229,7 @@ export const useUiStore = create<UiState>((set, get) => ({
       referenceMode: false,
       heuristicReferenceExports: null,
       candidates: [],
+      candidateForecasts: {},
       incumbentExports: null,
       selectedCandidateId: null,
       lastCommandAt: null,

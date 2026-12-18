@@ -159,6 +159,12 @@ export function recordChartCommitForecast(
   }
 }
 
+export function clearChartForecasts(): void {
+  if (chartTracker === null) return;
+  chartTracker.clearForecasts();
+  useUiStore.getState().setChartData(chartTracker.snapshot());
+}
+
 export function onEffectExpired(listener: EffectExpiredListener): () => void {
   effectExpiredListeners.push(listener);
   return () => {

@@ -4,6 +4,7 @@ import type {
   Controller,
   Effect,
   Envelope,
+  Provider,
   RolloutHost,
   Scenario,
   SimHost,
@@ -13,6 +14,9 @@ import { NodeRolloutHost } from '../src/hosts';
 import { buildSplitRiverWarmStart, splitRiverScenario } from '../src/scenarios/split-river';
 import { applyCommand, defaultSettings, fork, tick } from '../src/sim';
 import {
+  candidateCardForecastLabel,
+  candidateDisplayStatus,
+  candidateStatusClass,
   candidateTimingLabel,
   sortCandidatesForTray,
   sparklinePoints,
@@ -224,6 +228,137 @@ describe('web client fixes (steer 2026-12-18 A)', () => {
     expect(useUiStore.getState().heuristicReferenceExports).toBe(54);
     useUiStore.getState().reset();
   });
+
+  it('keeps each committed card forecast and marks earlier commits replaced', () => {
+    useUiStore.getState().reset();
+    const store = useUiStore.getState();
+    store.beginSearch(1000, true);
+    const summary = (exports: number) => ({
+      exports,
+      exportsByWindow: [10, 10, 10],
+      minBatteryPct: 40,
+      stalledUnitTicks: 0,
+      energyPerExport: 1,
+      machines: [],
+      lanes: [],
+      crossings: [],
+      finalHash: '00000000',
+    });
+    const first = candidate({
+      id: 'g1-model-0-0',
+      generation: 1,
+      status: 'winner',
+      diagnosis: 'first fix',
+      rollout: summary(37),
+    });
+    const second = candidate({
+      id: 'g2-model-0-0',
+      generation: 2,
+      status: 'winner',
+      diagnosis: 'second fix',
+      rollout: summary(41),
+    });
+    store.upsertCandidate(first);
+    store.upsertCandidate(second);
+    store.recordCandidateForecast(first.id, 37);
+    store.recordCandidateForecast(second.id, 41);
+    store.setCommitForecast({
+      candidateId: second.id,
+      forecastExports: 41,
+      startTick: 2400,
+      startExports: 42,
+      horizon: 2400,
+      actualExports: null,
+    });
+    const state = useUiStore.getState();
+    expect(candidateCardForecastLabel(first, state.candidateForecasts, 30)).toBe(
+      '37 (+7 vs 30)',
+    );
+    expect(candidateCardForecastLabel(second, state.candidateForecasts, 30)).toBe(
+      '41 (+11 vs 30)',
+    );
+    expect(candidateDisplayStatus(first, second.id)).toBe('replaced');
+    expect(candidateDisplayStatus(second, second.id)).toBe('winner');
+    expect(candidateStatusClass('replaced')).toBe('status-replaced');
+    useUiStore.getState().reset();
+  });
+
+  it('keeps two committed cards at their own forecasts across a multi-commit search', async () => {
+    useUiStore.getState().reset();
+    resetClientControllers();
+    const scenario = splitRiverScenario;
+    const host = new MemorySimHost(
+      scenario,
+      disruptedWorld({
+        kind: 'close_crossing',
+        target: 'bridge_central',
+        durationTicks: 600,
+      }),
+    );
+    const codeA = 'function decide(obs) { return { backup: { enabled: true } }; }';
+    const codeB =
+      'function decide(obs) { return { backup: { enabled: true, minBatteryPct: 10 } }; }';
+    const codeC = 'function decide(obs) { return { backup: { enabled: false } }; }';
+    const rolloutHost: RolloutHost = {
+      async evaluate(request) {
+        const code = request.controller.kind === 'code' ? request.controller.code : '';
+        const exports =
+          code === codeA ? 37 : code === codeB ? 41 : code === codeC ? 35 : 30;
+        return {
+          ok: true,
+          faults: 0,
+          summary: {
+            exports,
+            exportsByWindow: [exports],
+            minBatteryPct: 50,
+            stalledUnitTicks: 0,
+            energyPerExport: 1,
+            machines: [],
+            lanes: [],
+            crossings: [],
+            finalHash: '00000000',
+          },
+        };
+      },
+      dispose() {},
+    };
+    const provider: Provider = {
+      id: 'test',
+      async propose(briefing) {
+        const incumbent = briefing.incumbent.controller;
+        const incumbentCode = incumbent.kind === 'code' ? incumbent.code : '';
+        const code = incumbentCode === codeA ? codeB : incumbentCode === codeB ? codeC : codeA;
+        return {
+          proposals: [{ code, diagnosis: 'test proposal', expect: 'test' }],
+          provider: 'test',
+          model: 'test',
+          ttftMs: 0,
+          latencyMs: 0,
+          usage: { prompt: 0, cached: 0, completion: 0 },
+        };
+      },
+    };
+    const result = await runClientSearch({ scenario, simHost: host, rolloutHost, provider });
+    expect(result.commits).toHaveLength(2);
+    const state = useUiStore.getState();
+    const winners = state.candidates.filter((entry) => entry.status === 'winner');
+    expect(winners).toHaveLength(2);
+    const labels = winners.map((entry) =>
+      candidateCardForecastLabel(entry, state.candidateForecasts, state.incumbentExports),
+    );
+    expect(labels).toContain('37 (+7 vs 30)');
+    expect(labels).toContain('41 (+11 vs 30)');
+    expect(state.commitForecast?.candidateId).toBe(result.commits[1]!.candidateId);
+    const liveId = state.commitForecast!.candidateId;
+    const firstWinner = winners.find((entry) => entry.id === result.commits[0]!.candidateId);
+    const liveWinner = winners.find((entry) => entry.id === liveId);
+    expect(firstWinner).toBeDefined();
+    expect(liveWinner).toBeDefined();
+    expect(candidateDisplayStatus(firstWinner!, liveId)).toBe('replaced');
+    expect(candidateDisplayStatus(liveWinner!, liveId)).toBe('winner');
+    resetClientControllers();
+    useUiStore.getState().reset();
+  }, 20_000);
 
   it('formats generation, seconds since command and sparkline points', () => {
     expect(candidateTimingLabel(candidate({ generation: 3 }), 1.234)).toBe('gen 3 · +1.2s');

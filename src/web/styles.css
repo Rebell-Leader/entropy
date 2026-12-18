@@ -423,6 +423,11 @@ body,
   box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.25);
 }
 
+.candidate-card.status-replaced {
+  opacity: 0.82;
+  border-color: #475569;
+}
+
 .candidate-card.status-invalid {
   opacity: 0.78;
   border-color: #7f1d1d;

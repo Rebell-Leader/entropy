@@ -15,9 +15,11 @@ import {
 import { exportsForecastLabel } from '../src/web/candidate-utils';
 import { FORECAST_HORIZON } from '../src/web/interventions';
 import {
+  MACHINE_LABEL_OFFSETS,
   SCENE_PITCH_DEGREES,
   bridgeLabelPosition,
   machineLabelPosition,
+  machineLabelRect,
   machineStatusWord,
   sceneCameraPosition,
   sceneCameraZoom,
@@ -122,6 +124,20 @@ describe('story on screen and scene readability (steer 2026-12-18 14:35)', () =>
     expect(forecasts[0]!.withChange[2]!.exportsPerMinute).toBe(33);
   });
 
+  it('keeps one forecast pair: without-change from the first commit and with-change from the latest', () => {
+    const tracker = createChartTracker(fork(buildSplitRiverWarmStart(1)));
+    expect(tracker.addCommitForecast(2400, [1, 2, 3], [4, 5, 6])).toBe(true);
+    expect(tracker.addCommitForecast(2410, [9, 9, 9], [5, 6, 7])).toBe(true);
+    const forecasts = tracker.snapshot().forecasts;
+    expect(forecasts).toHaveLength(1);
+    expect(forecasts[0]!.tick).toBe(2400);
+    expect(forecasts[0]!.withoutChange[1]).toEqual({ tick: 2500, exportsPerMinute: 6 });
+    expect(forecasts[0]!.withChange[0]!.tick).toBe(2410);
+    expect(forecasts[0]!.withChange[1]).toEqual({ tick: 2510, exportsPerMinute: 30 });
+    tracker.clearForecasts();
+    expect(tracker.snapshot().forecasts).toEqual([]);
+  });
+
   it('records rolling exports per minute every 10 ticks and chart markers', () => {
     const warm = fork(buildSplitRiverWarmStart(1));
     const tracker = createChartTracker(warm);
@@ -152,7 +168,15 @@ describe('story on screen and scene readability (steer 2026-12-18 14:35)', () =>
     expect(ROLLING_WINDOW_TICKS).toBe(600);
   });
 
-  it('places machine and bridge labels without overlaps at the default zoom', () => {
+  it('gives every machine a label entry and non-overlapping label rectangles at 1,280 × 720', () => {
+    const ids = splitRiverScenario.machines.map((machine) => machine.id);
+    for (const id of ids) {
+      expect(Object.prototype.hasOwnProperty.call(MACHINE_LABEL_OFFSETS, id)).toBe(true);
+    }
+    expect(MACHINE_LABEL_OFFSETS.mine_iron).toEqual([0, -1.5]);
+    expect(MACHINE_LABEL_OFFSETS.assembly).toEqual([0, 1.6]);
+    expect(MACHINE_LABEL_OFFSETS.dock).toEqual([1.2, -1.5]);
+
     const positions = splitRiverScenario.machines.map((machine) => ({
       id: machine.id,
       node: splitRiverScenario.nodes.find((candidate) => candidate.id === machine.node)!,
@@ -173,12 +197,32 @@ describe('story on screen and scene readability (steer 2026-12-18 14:35)', () =>
         expect(distance).toBeGreaterThan(2.5);
       }
     }
-    const ironMine = positions.find((entry) => entry.id === 'mine_iron')!;
-    expect(ironMine.position[0]).toBeGreaterThan(ironMine.node.x);
-    for (const id of ['assembly', 'dock', 'mine_backup']) {
-      const entry = positions.find((candidate) => candidate.id === id)!;
-      expect(entry.position[0]).toBeLessThan(entry.node.x);
+
+    for (const [canvasWidth, canvasHeight] of [
+      [1280, 720],
+      [680, 340],
+    ] as const) {
+      const rects = ids.map(
+        (id) => machineLabelRect(splitRiverScenario, id, canvasWidth, canvasHeight, 'unpowered')!,
+      );
+      expect(rects).toHaveLength(8);
+      for (const rect of rects) {
+        expect(rect.left).toBeGreaterThanOrEqual(0);
+        expect(rect.top).toBeGreaterThanOrEqual(0);
+        expect(rect.right).toBeLessThanOrEqual(canvasWidth);
+        expect(rect.bottom).toBeLessThanOrEqual(canvasHeight);
+      }
+      for (let i = 0; i < rects.length; i++) {
+        for (let j = i + 1; j < rects.length; j++) {
+          const a = rects[i]!;
+          const b = rects[j]!;
+          const overlap =
+            a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+          expect(overlap, `${a.id} overlaps ${b.id} at ${canvasWidth}x${canvasHeight}`).toBe(false);
+        }
+      }
     }
+
     const bridgePositions = splitRiverScenario.crossings.map((crossing) => ({
       id: crossing.id,
       position: bridgeLabelPosition(splitRiverScenario, crossing.id)!,

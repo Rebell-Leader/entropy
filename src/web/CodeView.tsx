@@ -1,4 +1,8 @@
-import { candidateModelLabel, candidateSource } from './candidate-utils';
+import {
+  candidateDisplayStatus,
+  candidateModelLabel,
+  candidateSource,
+} from './candidate-utils';
 import { useUiStore } from './store';
 
 export interface CodeViewProps {
@@ -9,6 +13,7 @@ export interface CodeViewProps {
 export function CodeView({ open, onToggle }: CodeViewProps): React.ReactElement {
   const candidates = useUiStore((state) => state.candidates);
   const selectedCandidateId = useUiStore((state) => state.selectedCandidateId);
+  const liveCandidateId = useUiStore((state) => state.commitForecast?.candidateId ?? null);
   if (!open) {
     return (
       <aside className="code-view code-view-collapsed">
@@ -44,7 +49,7 @@ export function CodeView({ open, onToggle }: CodeViewProps): React.ReactElement 
             <strong>{selected.id}</strong>
             <span>{selected.origin}</span>
             <span>{candidateModelLabel(selected)}</span>
-            <span>{selected.status}</span>
+            <span>{candidateDisplayStatus(selected, liveCandidateId)}</span>
           </>
         )}
       </div>

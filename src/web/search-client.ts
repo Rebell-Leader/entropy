@@ -12,6 +12,7 @@ import { congestionSource } from './fixtures';
 import { FORECAST_HORIZON } from './interventions';
 import { appendRunLog } from './run-log';
 import {
+  clearChartForecasts,
   getClientHost,
   getClientScenario,
   getSimState,
@@ -51,6 +52,7 @@ export interface RunClientSearchOptions {
 export async function runClientSearch(options: RunClientSearchOptions): Promise<SearchResult> {
   const { scenario, simHost, rolloutHost, provider, signal } = options;
   useUiStore.getState().beginSearch(performance.now(), true);
+  clearChartForecasts();
   const live = await simHost.snapshot();
   const incumbent = resolveClientIncumbent(live.controllerId, scenario);
   const incumbentForecast = await rolloutHost.evaluate({
@@ -173,6 +175,7 @@ function handleSearchLog(record: SearchLogRecord): void {
       changes: null,
     });
     store.setForecast(record.forecastExports);
+    store.recordCandidateForecast(record.candidateId, record.forecastExports);
     const currentExports = getSimState()?.exports ?? 0;
     store.setCommitForecast({
       candidateId: record.candidateId,
@@ -269,6 +272,7 @@ function updateSearchResult(result: SearchResult): void {
       envelope: commit.envelope,
       result: commit.result,
     });
+    store.recordCandidateForecast(commit.candidateId, commit.confirm.winner.exports);
     recordChartCommitForecast(
       commit.tick,
       commit.confirm.incumbent.exportsByWindow,
