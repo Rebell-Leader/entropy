@@ -4,6 +4,7 @@ import type { SelectedEntity } from './interventions';
 
 export type SimSpeed = 0 | 1 | 2 | 4;
 export type SearchStatus = 'idle' | 'searching' | 'done' | 'aborted' | 'error';
+export type ReplayStatus = 'idle' | 'replaying' | 'ok' | 'failed';
 
 export interface ForecastPreview {
   label: string;
@@ -39,6 +40,9 @@ interface UiState {
   lastCommandAt: number | null;
   timeToFixSeconds: number | null;
   commitForecast: CommitForecast | null;
+  runLogCount: number;
+  replayStatus: ReplayStatus;
+  replayMessage: string | null;
   setTick: (tick: number) => void;
   setSpeed: (speed: SimSpeed) => void;
   setProviderLabel: (label: string) => void;
@@ -57,6 +61,8 @@ interface UiState {
   setTimeToFix: (seconds: number) => void;
   setCommitForecast: (forecast: CommitForecast | null) => void;
   updateForecastActual: (tick: number, exports: number) => void;
+  setRunLogCount: (count: number) => void;
+  setReplayState: (status: ReplayStatus, message: string | null) => void;
   reset: () => void;
 }
 
@@ -77,6 +83,9 @@ export const useUiStore = create<UiState>((set, get) => ({
   lastCommandAt: null,
   timeToFixSeconds: null,
   commitForecast: null,
+  runLogCount: 0,
+  replayStatus: 'idle',
+  replayMessage: null,
   setTick: (tick) => set({ tick }),
   setSpeed: (speed) => set({ speed }),
   setProviderLabel: (providerLabel) => set({ providerLabel }),
@@ -113,6 +122,8 @@ export const useUiStore = create<UiState>((set, get) => ({
       });
     }
   },
+  setRunLogCount: (runLogCount) => set({ runLogCount }),
+  setReplayState: (replayStatus, replayMessage) => set({ replayStatus, replayMessage }),
   reset: () =>
     set({
       tick: 0,
@@ -129,5 +140,8 @@ export const useUiStore = create<UiState>((set, get) => ({
       lastCommandAt: null,
       timeToFixSeconds: null,
       commitForecast: null,
+      runLogCount: 0,
+      replayStatus: 'idle',
+      replayMessage: null,
     }),
 }));

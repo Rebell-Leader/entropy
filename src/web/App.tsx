@@ -16,6 +16,11 @@ import {
   triggerClientSearch,
 } from './search-client';
 import {
+  appendRunLog,
+  downloadRunLog,
+  replayClientRunLog,
+} from './run-log';
+import {
   getClientHost,
   getClientScenario,
   getSimState,
@@ -36,6 +41,9 @@ export function App(): React.ReactElement {
   const message = useUiStore((state) => state.message);
   const timeToFixSeconds = useUiStore((state) => state.timeToFixSeconds);
   const commitForecast = useUiStore((state) => state.commitForecast);
+  const runLogCount = useUiStore((state) => state.runLogCount);
+  const replayStatus = useUiStore((state) => state.replayStatus);
+  const replayMessage = useUiStore((state) => state.replayMessage);
   const scenario = getClientScenario();
   const state = getSimState();
   const batteryPct =
@@ -95,11 +103,13 @@ export function App(): React.ReactElement {
     const current = getSimState();
     if (currentPreview === null || host === null || current === null) return;
     commandSequence += 1;
-    const result = await host.command({
+    const envelope = {
       id: `ui-command-${Date.now()}-${commandSequence}`,
       expectedRevision: current.revision,
       cmd: currentPreview.command,
-    });
+    };
+    const result = await host.command(envelope);
+    appendRunLog({ type: 'command', tick: current.tick, envelope, result });
     if (result.ok) {
       useUiStore.getState().markCommandAccepted(performance.now());
       useUiStore.getState().setMessage(`accepted · effective tick ${result.effectiveTick}`);
@@ -251,6 +261,15 @@ export function App(): React.ReactElement {
         >
           2D debug
         </button>
+        <button type="button" onClick={() => downloadRunLog()}>
+          Download log ({runLogCount})
+        </button>
+        <button type="button" onClick={() => void replayClientRunLog()}>
+          Replay log
+        </button>
+        {replayMessage !== null ? (
+          <span className={`replay-status replay-${replayStatus}`}>{replayMessage}</span>
+        ) : null}
         <span className="hint">factory runs live · fixture mode</span>
       </footer>
     </div>

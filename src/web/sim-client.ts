@@ -2,7 +2,8 @@ import type { Scenario, SimHost, WorldState } from '../contracts';
 import { LocalSimHost } from '../hosts/LocalSimHost';
 import { WorkerSimHost } from '../hosts/WorkerSimHost';
 import { buildSplitRiverWarmStart, splitRiverScenario } from '../scenarios/split-river';
-import { defaultSettings } from '../sim';
+import { defaultSettings, hash } from '../sim';
+import { appendRunLog, resetRunLog } from './run-log';
 import { useUiStore, type SimSpeed } from './store';
 
 let host: SimHost | null = null;
@@ -10,7 +11,20 @@ let scenario: Scenario = splitRiverScenario;
 let previous: WorldState | null = null;
 let latest: WorldState | null = null;
 let lastUpdateAt = 0;
+let lastCheckpointTick = -1;
+let lastActualCandidateId: string | null = null;
 let unsubscribe: (() => void) | null = null;
+
+function appendCheckpointIfNeeded(state: WorldState): void {
+  if (state.tick % 100 !== 0 || state.tick === lastCheckpointTick) return;
+  lastCheckpointTick = state.tick;
+  appendRunLog({
+    type: 'checkpoint',
+    tick: state.tick,
+    hash: hash(state),
+    exports: state.exports,
+  });
+}
 
 export interface StartClientSimOptions {
   snapshot?: WorldState;
@@ -20,8 +34,17 @@ export interface StartClientSimOptions {
 
 export async function startClientSim(options: StartClientSimOptions = {}): Promise<SimHost> {
   if (host !== null) return host;
+  const seed = options.seed ?? 1;
+  lastCheckpointTick = -1;
+  lastActualCandidateId = null;
+  resetRunLog(seed, useUiStore.getState().providerLabel);
   const useWorker = typeof Worker !== 'undefined';
-  const h: SimHost = useWorker ? new WorkerSimHost() : new LocalSimHost();
+  const h: SimHost = useWorker
+    ? new WorkerSimHost({
+        onLog: (record) =>
+          appendRunLog(record as unknown as { type: string; [key: string]: unknown }),
+      })
+    : new LocalSimHost();
   const speed = options.speed ?? 1;
   h.setSpeed(speed);
   unsubscribe = h.onState((state) => {
@@ -30,9 +53,24 @@ export async function startClientSim(options: StartClientSimOptions = {}): Promi
     lastUpdateAt = performance.now();
     useUiStore.getState().setTick(state.tick);
     useUiStore.getState().updateForecastActual(state.tick, state.exports);
+    appendCheckpointIfNeeded(state);
+    const forecast = useUiStore.getState().commitForecast;
+    if (
+      forecast !== null &&
+      forecast.actualExports !== null &&
+      lastActualCandidateId !== forecast.candidateId
+    ) {
+      lastActualCandidateId = forecast.candidateId;
+      appendRunLog({
+        type: 'forecast.actual',
+        candidateId: forecast.candidateId,
+        forecastExports: forecast.forecastExports,
+        actualExports: forecast.actualExports,
+      });
+    }
   });
-  const snapshot = options.snapshot ?? buildSplitRiverWarmStart(options.seed ?? 1);
-  await h.start({ scenarioId: scenario.id, seed: options.seed ?? 1, snapshot });
+  const snapshot = options.snapshot ?? buildSplitRiverWarmStart(seed);
+  await h.start({ scenarioId: scenario.id, seed, snapshot });
   await h.register('default', {
     kind: 'policy',
     policy: {
@@ -47,6 +85,7 @@ export async function startClientSim(options: StartClientSimOptions = {}): Promi
   lastUpdateAt = performance.now();
   useUiStore.getState().setTick(latest.tick);
   useUiStore.getState().setSpeed(speed);
+  appendCheckpointIfNeeded(latest);
   host = h;
   return h;
 }
@@ -63,6 +102,8 @@ export function stopClientSim(): void {
   previous = null;
   latest = null;
   lastUpdateAt = 0;
+  lastCheckpointTick = -1;
+  lastActualCandidateId = null;
   useUiStore.getState().reset();
 }
 

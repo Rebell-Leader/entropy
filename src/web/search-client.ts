@@ -5,6 +5,7 @@ import { WorkerRolloutHost } from '../hosts/WorkerRolloutHost';
 import { runSearchLoop, type SearchResult } from '../search';
 import { defaultSettings } from '../sim';
 import { congestionSource } from './fixtures';
+import { appendRunLog } from './run-log';
 import { getClientHost, getClientScenario } from './sim-client';
 import { useUiStore } from './store';
 
@@ -62,6 +63,15 @@ export async function triggerClientSearch(): Promise<void> {
       mutations: 8,
       signal: abort.signal,
       onLog: (record) => {
+        if (
+          record.type === 'search.generation' ||
+          record.type === 'candidate' ||
+          record.type === 'controller.register' ||
+          record.type === 'controller.commit' ||
+          record.type === 'controller.commit_rejected'
+        ) {
+          appendRunLog(record as unknown as { type: string; [key: string]: unknown });
+        }
         if (record.type === 'controller.commit') {
           const store = useUiStore.getState();
           if (store.timeToFixSeconds === null) {
@@ -109,6 +119,14 @@ function updateSearchResult(result: SearchResult): void {
       result.candidates.find((candidate) => candidate.origin !== 'incumbent')?.id ??
       null;
     store.selectCandidate(preferred);
+  }
+  for (const commit of result.commits) {
+    appendRunLog({
+      type: 'command',
+      tick: commit.tick,
+      envelope: commit.envelope,
+      result: commit.result,
+    });
   }
   if (result.commit !== null) {
     store.setForecast(result.commit.confirm.winner.exports);
