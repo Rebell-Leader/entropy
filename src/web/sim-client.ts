@@ -5,7 +5,9 @@ import { useUiStore, type SimSpeed } from './store';
 
 let host: LocalSimHost | null = null;
 let scenario: Scenario = splitRiverScenario;
+let previous: WorldState | null = null;
 let latest: WorldState | null = null;
+let lastUpdateAt = 0;
 let unsubscribe: (() => void) | null = null;
 
 export interface StartClientSimOptions {
@@ -20,12 +22,16 @@ export async function startClientSim(options: StartClientSimOptions = {}): Promi
   const speed = options.speed ?? 1;
   h.setSpeed(speed);
   unsubscribe = h.onState((state) => {
+    previous = latest;
     latest = state;
+    lastUpdateAt = performance.now();
     useUiStore.getState().setTick(state.tick);
   });
   const snapshot = options.snapshot ?? buildSplitRiverWarmStart(options.seed ?? 1);
   await h.start({ scenarioId: scenario.id, seed: options.seed ?? 1, snapshot });
   latest = await h.snapshot();
+  previous = latest;
+  lastUpdateAt = performance.now();
   useUiStore.getState().setTick(latest.tick);
   useUiStore.getState().setSpeed(speed);
   host = h;
@@ -41,12 +47,25 @@ export function stopClientSim(): void {
     host.dispose();
     host = null;
   }
+  previous = null;
   latest = null;
+  lastUpdateAt = 0;
   useUiStore.getState().reset();
 }
 
 export function getSimState(): WorldState | null {
   return latest;
+}
+
+export function getSimInterpolation(): {
+  previous: WorldState | null;
+  latest: WorldState | null;
+  alpha: number;
+} {
+  if (latest === null) return { previous: null, latest: null, alpha: 1 };
+  const elapsed = performance.now() - lastUpdateAt;
+  const alpha = Math.min(1, Math.max(0, elapsed / 100));
+  return { previous: previous ?? latest, latest, alpha };
 }
 
 export function getClientScenario(): Scenario {

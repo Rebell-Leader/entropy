@@ -1,8 +1,11 @@
+import { useState } from 'react';
 import { DebugCanvas } from './DebugCanvas';
+import { FactoryScene } from './FactoryScene';
 import { getClientScenario, getSimState, setClientSpeed } from './sim-client';
 import { useUiStore, type SimSpeed } from './store';
 
 export function App(): React.ReactElement {
+  const [view, setView] = useState<'scene' | 'debug'>('scene');
   const tick = useUiStore((state) => state.tick);
   const speed = useUiStore((state) => state.speed);
   const providerLabel = useUiStore((state) => state.providerLabel);
@@ -34,7 +37,7 @@ export function App(): React.ReactElement {
         <div className="badge">{providerLabel}</div>
       </header>
       <main className="stage">
-        <DebugCanvas />
+        {view === 'scene' ? <FactoryScene /> : <DebugCanvas />}
       </main>
       <footer className="controls">
         <button type="button" onClick={() => setClientSpeed(speed === 0 ? 1 : 0)}>
@@ -50,7 +53,21 @@ export function App(): React.ReactElement {
             {value}x
           </button>
         ))}
-        <span className="hint">2D debug view · factory runs live · fixture mode</span>
+        <button
+          type="button"
+          className={view === 'scene' ? 'active' : ''}
+          onClick={() => setView('scene')}
+        >
+          3D scene
+        </button>
+        <button
+          type="button"
+          className={view === 'debug' ? 'active' : ''}
+          onClick={() => setView('debug')}
+        >
+          2D debug
+        </button>
+        <span className="hint">factory runs live · fixture mode</span>
       </footer>
     </div>
   );
