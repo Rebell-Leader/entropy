@@ -29,6 +29,7 @@ export async function startClientSim(options: StartClientSimOptions = {}): Promi
     latest = state;
     lastUpdateAt = performance.now();
     useUiStore.getState().setTick(state.tick);
+    useUiStore.getState().updateForecastActual(state.tick, state.exports);
   });
   const snapshot = options.snapshot ?? buildSplitRiverWarmStart(options.seed ?? 1);
   await h.start({ scenarioId: scenario.id, seed: options.seed ?? 1, snapshot });

@@ -61,6 +61,15 @@ export async function triggerClientSearch(): Promise<void> {
       providerCalls: 3,
       mutations: 8,
       signal: abort.signal,
+      onLog: (record) => {
+        if (record.type === 'controller.commit') {
+          const store = useUiStore.getState();
+          if (store.timeToFixSeconds === null) {
+            const acceptedAt = store.lastCommandAt ?? performance.now();
+            store.setTimeToFix(Math.max(0, (performance.now() - acceptedAt) / 1000));
+          }
+        }
+      },
     });
     if (abort.signal.aborted) return;
     updateSearchResult(result);
@@ -82,18 +91,35 @@ function updateSearchResult(result: SearchResult): void {
       : result.status === 'commit_rejected' || result.status === 'stale'
         ? 'error'
         : 'done';
-  const incumbentExports = result.incumbent?.rollout.exports ?? null;
+  const incumbentExports = result.incumbent?.rollout?.exports ?? null;
   useUiStore.getState().setSearchState({
     status,
     message:
       result.status === 'committed'
         ? `committed ${result.commits.length} controller${result.commits.length === 1 ? '' : 's'}`
         : result.reason ?? result.status.replace('_', ' '),
-    candidates: result.candidates.filter((candidate) => candidate.origin !== 'incumbent'),
+    candidates: result.candidates,
     incumbentExports,
   });
+  const store = useUiStore.getState();
+  const ids = new Set(result.candidates.map((candidate) => candidate.id));
+  if (store.selectedCandidateId === null || !ids.has(store.selectedCandidateId)) {
+    const preferred =
+      result.best?.id ??
+      result.candidates.find((candidate) => candidate.origin !== 'incumbent')?.id ??
+      null;
+    store.selectCandidate(preferred);
+  }
   if (result.commit !== null) {
-    useUiStore.getState().setForecast(result.commit.confirm.winner.exports);
+    store.setForecast(result.commit.confirm.winner.exports);
+    store.setCommitForecast({
+      candidateId: result.commit.candidateId,
+      forecastExports: result.commit.confirm.winner.exports,
+      startTick: result.commit.tick,
+      startExports: result.commit.exportsAtCommit,
+      horizon: result.commit.horizon,
+      actualExports: null,
+    });
   }
 }
 

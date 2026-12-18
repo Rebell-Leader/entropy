@@ -1,4 +1,4 @@
-import type { Candidate } from '../contracts';
+import type { Candidate, Controller } from '../contracts';
 
 export function candidateModelLabel(candidate: Candidate): string {
   if (candidate.call !== null) return candidate.call.model;
@@ -24,4 +24,20 @@ export function candidateReasonLabel(candidate: Candidate): string {
   if (candidate.status === 'tie') return 'ties current forecast';
   if (candidate.status === 'worse') return 'below best candidate';
   return '';
+}
+
+export function controllerSource(controller: Controller): string {
+  if (controller.kind === 'code') return controller.code;
+  return JSON.stringify(controller.policy, null, 2);
+}
+
+export function candidateSource(candidate: Candidate): string {
+  const source = controllerSource(candidate.controller);
+  if (candidate.controller.kind !== 'code') return source;
+  if (source.includes('// DIAGNOSIS:')) return source;
+  return [
+    `// DIAGNOSIS: ${candidate.diagnosis ?? ''}`,
+    `// EXPECT: ${candidate.expect ?? ''}`,
+    source,
+  ].join('\n');
 }

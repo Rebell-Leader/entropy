@@ -13,6 +13,15 @@ export interface ForecastPreview {
   horizon: number;
 }
 
+export interface CommitForecast {
+  candidateId: string;
+  forecastExports: number;
+  startTick: number;
+  startExports: number;
+  horizon: number;
+  actualExports: number | null;
+}
+
 interface UiState {
   tick: number;
   speed: SimSpeed;
@@ -27,6 +36,9 @@ interface UiState {
   candidates: Candidate[];
   incumbentExports: number | null;
   selectedCandidateId: string | null;
+  lastCommandAt: number | null;
+  timeToFixSeconds: number | null;
+  commitForecast: CommitForecast | null;
   setTick: (tick: number) => void;
   setSpeed: (speed: SimSpeed) => void;
   setProviderLabel: (label: string) => void;
@@ -41,10 +53,14 @@ interface UiState {
     incumbentExports: number | null;
   }) => void;
   selectCandidate: (id: string | null) => void;
+  markCommandAccepted: (at: number) => void;
+  setTimeToFix: (seconds: number) => void;
+  setCommitForecast: (forecast: CommitForecast | null) => void;
+  updateForecastActual: (tick: number, exports: number) => void;
   reset: () => void;
 }
 
-export const useUiStore = create<UiState>((set) => ({
+export const useUiStore = create<UiState>((set, get) => ({
   tick: 0,
   speed: 1,
   providerLabel: 'fixture',
@@ -58,6 +74,9 @@ export const useUiStore = create<UiState>((set) => ({
   candidates: [],
   incumbentExports: null,
   selectedCandidateId: null,
+  lastCommandAt: null,
+  timeToFixSeconds: null,
+  commitForecast: null,
   setTick: (tick) => set({ tick }),
   setSpeed: (speed) => set({ speed }),
   setProviderLabel: (providerLabel) => set({ providerLabel }),
@@ -74,6 +93,26 @@ export const useUiStore = create<UiState>((set) => ({
       incumbentExports,
     }),
   selectCandidate: (selectedCandidateId) => set({ selectedCandidateId }),
+  markCommandAccepted: (at) =>
+    set({
+      lastCommandAt: at,
+      timeToFixSeconds: null,
+      commitForecast: null,
+    }),
+  setTimeToFix: (timeToFixSeconds) => set({ timeToFixSeconds }),
+  setCommitForecast: (commitForecast) => set({ commitForecast }),
+  updateForecastActual: (tick, exports) => {
+    const forecast = get().commitForecast;
+    if (forecast === null || forecast.actualExports !== null) return;
+    if (tick - forecast.startTick >= forecast.horizon) {
+      set({
+        commitForecast: {
+          ...forecast,
+          actualExports: exports - forecast.startExports,
+        },
+      });
+    }
+  },
   reset: () =>
     set({
       tick: 0,
@@ -87,5 +126,8 @@ export const useUiStore = create<UiState>((set) => ({
       candidates: [],
       incumbentExports: null,
       selectedCandidateId: null,
+      lastCommandAt: null,
+      timeToFixSeconds: null,
+      commitForecast: null,
     }),
 }));

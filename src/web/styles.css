@@ -296,6 +296,88 @@ body,
   color: #fca5a5;
 }
 
+.code-view {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: min(680px, calc(100% - 360px));
+  max-height: calc(100% - 28px);
+  overflow: auto;
+  background: rgba(7, 18, 30, 0.94);
+  border: 1px solid #24425b;
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  font-size: 11px;
+}
+
+.code-view-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #94a3b8;
+}
+
+.code-view-header strong {
+  color: #f8fafc;
+}
+
+.code-diagnosis {
+  color: #e2e8f0;
+  line-height: 1.4;
+}
+
+.code-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.code-column {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.code-label {
+  color: #7dd3fc;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.code-column pre {
+  margin: 0;
+  padding: 8px;
+  background: #06101a;
+  border: 1px solid #1e3347;
+  border-radius: 5px;
+  max-height: 280px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: #cbd5e1;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+@media (max-width: 900px) {
+  .code-view {
+    width: calc(100% - 28px);
+    top: auto;
+    bottom: 14px;
+    max-height: 45%;
+  }
+  .code-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
 .debug-canvas {
   display: block;
   width: 100%;

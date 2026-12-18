@@ -57,6 +57,8 @@ export interface CommitInfo {
   result: CommandResult;
   confirm: { winner: RolloutSummary; incumbent: RolloutSummary };
   tick: number;
+  exportsAtCommit: number;
+  horizon: number;
 }
 
 export interface SearchLoopOptions {
@@ -578,6 +580,8 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
           result: commitResult,
           confirm: { winner: winnerConfirm.summary, incumbent: incumbentConfirm.summary },
           tick: confirmSnapshot.tick,
+          exportsAtCommit: confirmSnapshot.exports,
+          horizon,
         };
         commits.push(commitInfo);
         lastCommittedCandidate = generationBest;

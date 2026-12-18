@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CandidateTray } from './CandidateTray';
+import { CodeView } from './CodeView';
 import { DebugCanvas } from './DebugCanvas';
 import { FactoryScene } from './FactoryScene';
 import {
@@ -33,6 +34,8 @@ export function App(): React.ReactElement {
   const forecast = useUiStore((state) => state.forecast);
   const preview = useUiStore((state) => state.preview);
   const message = useUiStore((state) => state.message);
+  const timeToFixSeconds = useUiStore((state) => state.timeToFixSeconds);
+  const commitForecast = useUiStore((state) => state.commitForecast);
   const scenario = getClientScenario();
   const state = getSimState();
   const batteryPct =
@@ -98,6 +101,7 @@ export function App(): React.ReactElement {
       cmd: currentPreview.command,
     });
     if (result.ok) {
+      useUiStore.getState().markCommandAccepted(performance.now());
       useUiStore.getState().setMessage(`accepted · effective tick ${result.effectiveTick}`);
       useUiStore.getState().setForecast(currentPreview.previewExports);
       useUiStore.getState().setPreview(null);
@@ -131,9 +135,28 @@ export function App(): React.ReactElement {
         <div className="metric">
           south queue <strong>{southQueue}</strong> <span className="tag">live</span>
         </div>
+        {commitForecast !== null ? (
+          commitForecast.actualExports !== null ? (
+            <div className="metric">
+              actual <strong>{commitForecast.actualExports}</strong>/{commitForecast.horizon}{' '}
+              <span className="tag">live</span>
+            </div>
+          ) : (
+            <div className="metric">
+              forecast <strong>{commitForecast.forecastExports}</strong>/{commitForecast.horizon}{' '}
+              <span className="tag">forecast</span>
+            </div>
+          )
+        ) : (
+          <div className="metric">
+            forecast <strong>{forecast ?? '…'}</strong>/{FORECAST_HORIZON}{' '}
+            <span className="tag">forecast</span>
+          </div>
+        )}
         <div className="metric">
-          forecast <strong>{forecast ?? '…'}</strong>/{FORECAST_HORIZON}{' '}
-          <span className="tag">forecast</span>
+          time to fix{' '}
+          <strong>{timeToFixSeconds === null ? '—' : `${timeToFixSeconds.toFixed(2)}s`}</strong>{' '}
+          <span className="tag">live</span>
         </div>
         <div className="metric">{isDay ? 'day' : 'night'}</div>
         <div className="metric">
@@ -188,6 +211,7 @@ export function App(): React.ReactElement {
           ) : null}
           {message !== null ? <div className="message">{message}</div> : null}
         </aside>
+        <CodeView />
       </main>
       <CandidateTray />
       <footer className="controls">
@@ -204,7 +228,13 @@ export function App(): React.ReactElement {
             {value}x
           </button>
         ))}
-        <button type="button" onClick={() => void triggerClientSearch()}>
+        <button
+          type="button"
+          onClick={() => {
+            useUiStore.getState().markCommandAccepted(performance.now());
+            void triggerClientSearch();
+          }}
+        >
           Search now
         </button>
         <button
