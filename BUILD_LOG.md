@@ -345,3 +345,4 @@
 - Built Q5: added `resetClientSim` and a footer “Reset factory” button that aborts the search, returns the world to the warm start, clears candidates, chart markers, forecast lines, and the run log, and preserves the provider label.
 - Built Q6: added a `@media (min-width: 1440px)` rule that puts the HUD on one row with smaller gaps and tags, letting the canvas take the freed height.
 - Tests: added `buildForecastSeries` coverage, forecast replacement at the same tick, committed forecast labels, right-quarter label anchoring, and `resetClientSim` behavior. `npm run check` green (42 files, 365 tests); `npm run build` succeeds.
+- Deployed commit `ab27a6f` to Render as `dep-dcildougekts73femdd0` (succeeded); public `/api/health` reports `{"ok":true,"provider":"live"}` and client asset `index-D5jrMoyx.js` returns 200.
