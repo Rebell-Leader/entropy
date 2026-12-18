@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { serveStatic } from '@hono/node-server/serve-static';
 import type { Briefing } from '../src/contracts';
 import { FixtureProvider } from './fixtures/provider';
+import { createLimits } from './limits';
 import {
   callLivePropose,
   MAX_BODY_BYTES,
@@ -23,6 +24,23 @@ export interface ServerEnv {
 export interface CreateAppOptions {
   env?: ServerEnv;
   distDir?: string;
+  now?: () => number;
+}
+
+function parseDailyBudget(value: string | undefined): number {
+  if (value === undefined) return 100_000;
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 100_000;
+}
+
+function clientIp(c: { req: { header(name: string): string | undefined } }): string {
+  const forwarded = c.req.header('x-forwarded-for');
+  if (forwarded !== undefined && forwarded.trim().length > 0) {
+    return forwarded.split(',')[0]!.trim();
+  }
+  const realIp = c.req.header('x-real-ip');
+  if (realIp !== undefined && realIp.trim().length > 0) return realIp.trim();
+  return 'local';
 }
 
 export function resolveProvider(env: ServerEnv): ProviderMode {
@@ -35,6 +53,8 @@ export function resolveProvider(env: ServerEnv): ProviderMode {
 export function createApp(options: CreateAppOptions = {}): Hono {
   const env = options.env ?? {};
   const distDir = options.distDir ?? './dist';
+  const now = options.now ?? (() => Date.now());
+  const limits = createLimits({ dailyTokenBudget: parseDailyBudget(env.DAILY_TOKEN_BUDGET) });
   const app = new Hono();
   const fixtureProvider = new FixtureProvider();
 
@@ -54,20 +74,30 @@ export function createApp(options: CreateAppOptions = {}): Hono {
     const parsed = ProposeRequestSchema.safeParse(json);
     if (!parsed.success) return c.json({ error: 'invalid_body' }, 400);
     const request = parsed.data;
+    const briefing = request.briefing as unknown as Briefing;
+    const n = request.n ?? 1;
+    const signal = c.req.raw.signal;
+
+    if (!limits.allowRequest(clientIp(c), now())) {
+      const result = await fixtureProvider.propose(briefing, n, signal);
+      return c.json({ ...result, fallback: 'rate_limit' });
+    }
+
     if (resolveProvider(env) === 'fixture') {
-      const result = await fixtureProvider.propose(
-        request.briefing as unknown as Briefing,
-        request.n ?? 1,
-        c.req.raw.signal,
-      );
-      return c.json(result);
+      const result = await fixtureProvider.propose(briefing, n, signal);
+      return c.json({ ...result, fallback: null });
     }
     if (scenarioFor(request.briefing.scenarioId) === null) {
       return c.json({ error: 'unknown_scenario' }, 400);
     }
+    if (!limits.canSpend(now())) {
+      const result = await fixtureProvider.propose(briefing, n, signal);
+      return c.json({ ...result, fallback: 'budget' });
+    }
     try {
-      const result = await callLivePropose(env, request, c.req.raw.signal);
-      return c.json(result);
+      const result = await callLivePropose(env, request, signal);
+      limits.recordTokens(result.usage.prompt + result.usage.completion, now());
+      return c.json({ ...result, fallback: null });
     } catch {
       return c.json({ error: 'model_error' }, 502);
     }

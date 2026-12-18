@@ -211,3 +211,11 @@
 - Tests first: `tests/extract.test.ts` (4 tests: normal, no block, two blocks, prose around block) and `tests/server-propose.test.ts` (2 tests: fixture responses with n=2, invalid body/n/JSON/size checks). 290 tests total.
 - Live verification (key loaded from `.env`, never printed): one `/api/propose` live call returned provider `live`, served model `glm-5p3`, TTFT ~1215 ms, latency ~3115 ms, prompt 1966 / completion 456 tokens, one extracted proposal with diagnosis/expect and `function decide(obs)`.
 - Failed: nothing failed; `npm run check` green (typecheck + 290 tests).
+
+## 2026-12-18 09:45 CET · obi · WP4 step 5
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Built: `server/limits.ts` (`createLimits`: sliding per-IP 30 calls / 5 min window, in-memory daily token budget reset per UTC day, injectable timestamps); `server/app.ts` wires limits with injectable `now`, client IP from `x-forwarded-for`/`x-real-ip`/`local`, returns fixture fallback with `fallback: 'rate_limit'` or `'budget'` (normal responses carry `fallback: null`), records live usage tokens, and never logs/returns the key.
+- Tests first: new `tests/limits.test.ts` (4 tests): sliding window/reset and per-IP separation; daily budget record/reset; 30 calls allowed then 31st returns `fallback: 'rate_limit'`; live-mode zero budget returns fixture `fallback: 'budget'` without calling the network and response does not contain the test key. 294 tests total.
+- Note: `dist/` is not built yet (no `index.html` until WP5); no key is present in source or `.env.example`, and the fallback test asserts the response text does not contain the configured test key. `grep` of `dist/` will be run once the client build exists.
+- Failed: nothing failed; `npm run check` green (typecheck + 294 tests).
