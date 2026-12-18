@@ -20,13 +20,20 @@ export function CommitBanner(): React.ReactElement | null {
       : banner.origin === 'mutation'
         ? 'Policy mutation'
         : '—';
+  const detail =
+    banner.changes === null || banner.changes.length === 0
+      ? diagnosis
+      : `${diagnosis} · ${banner.changes}`;
+
   return (
     <div className="commit-banner" role="status">
-      <div className="commit-banner-title">New controller live</div>
-      <div className="commit-banner-diagnosis">{diagnosis}</div>
-      <div className="commit-banner-tags">
+      <div className="commit-banner-row">
+        <span className="commit-banner-title">New controller live</span>
         <span className="tag commit-origin">{banner.origin}</span>
         <span className="tag commit-provider">{banner.providerLabel}</span>
+      </div>
+      <div className="commit-banner-detail" title={detail}>
+        {detail}
       </div>
     </div>
   );

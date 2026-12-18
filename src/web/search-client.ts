@@ -1,4 +1,4 @@
-import type { Provider, RolloutHost, Scenario, SimHost } from '../contracts';
+import type { Provider, RolloutHost, Scenario, Settings, SimHost, WorldState } from '../contracts';
 import { HttpProvider } from '../hosts/HttpProvider';
 import { LocalRolloutHost } from '../hosts/LocalRolloutHost';
 import { WorkerRolloutHost } from '../hosts/WorkerRolloutHost';
@@ -11,7 +11,13 @@ import { registerClientController, resolveClientIncumbent } from './controller-r
 import { congestionSource } from './fixtures';
 import { FORECAST_HORIZON } from './interventions';
 import { appendRunLog } from './run-log';
-import { getClientHost, getClientScenario, recordChartCommit } from './sim-client';
+import {
+  getClientHost,
+  getClientScenario,
+  recordChartCommit,
+  recordChartCommitForecast,
+} from './sim-client';
+import { settingsChangeSummary } from './settings-diff';
 import { useUiStore } from './store';
 
 export const SEARCH_HORIZON = FORECAST_HORIZON;
@@ -46,26 +52,75 @@ export async function runClientSearch(options: RunClientSearchOptions): Promise<
   useUiStore.getState().beginSearch(performance.now(), true);
   const live = await simHost.snapshot();
   const incumbent = resolveClientIncumbent(live.controllerId, scenario);
-  const result = await runSearchLoop({
-    scenario,
-    simHost,
-    rolloutHost,
-    provider,
-    heuristic: { kind: 'code', code: congestionSource },
-    heuristicMode: 'reference',
-    incumbent,
-    horizon: SEARCH_HORIZON,
-    maxGenerations: SEARCH_MAX_GENERATIONS,
-    providerCalls: SEARCH_PROVIDER_CALLS,
-    mutations: SEARCH_MUTATIONS,
-    signal,
-    onLog: (record) => {
-      handleSearchLog(record);
-      options.onLog?.(record);
-    },
+  let latestState: WorldState = live;
+  const pendingDiffs: { candidateId: string; controllerId: string; before: Settings }[] = [];
+  let unsubscribeState: (() => void) | null = null;
+  const sameSettings = (a: Settings, b: Settings): boolean =>
+    JSON.stringify(a) === JSON.stringify(b);
+  const resolvePendingDiffs = (state: WorldState): void => {
+    for (let i = pendingDiffs.length - 1; i >= 0; i--) {
+      const pending = pendingDiffs[i]!;
+      if (state.controllerId !== pending.controllerId) continue;
+      // The new controller's first decide() runs on the next tick divisible by 10.
+      if (state.tick % 10 !== 0 && sameSettings(state.settings, pending.before)) continue;
+      const changes = settingsChangeSummary(pending.before, state.settings);
+      const store = useUiStore.getState();
+      store.updateCommitBannerChanges(pending.candidateId, changes);
+      if (changes !== null) store.setCommitChanges({ candidateId: pending.candidateId, changes });
+      pendingDiffs.splice(i, 1);
+    }
+    if (pendingDiffs.length === 0 && unsubscribeState !== null) {
+      unsubscribeState();
+      unsubscribeState = null;
+    }
+  };
+  unsubscribeState = simHost.onState((state) => {
+    latestState = state;
+    resolvePendingDiffs(state);
   });
-  if (signal?.aborted) return result;
-  updateSearchResult(result);
+  let result: SearchResult;
+  try {
+    result = await runSearchLoop({
+      scenario,
+      simHost,
+      rolloutHost,
+      provider,
+      heuristic: { kind: 'code', code: congestionSource },
+      heuristicMode: 'reference',
+      incumbent,
+      horizon: SEARCH_HORIZON,
+      maxGenerations: SEARCH_MAX_GENERATIONS,
+      providerCalls: SEARCH_PROVIDER_CALLS,
+      mutations: SEARCH_MUTATIONS,
+      signal,
+      onLog: (record) => {
+        handleSearchLog(record);
+        if (record.type === 'controller.commit') {
+          pendingDiffs.push({
+            candidateId: record.candidateId,
+            controllerId: record.controllerId,
+            before: latestState.settings,
+          });
+        }
+        options.onLog?.(record);
+      },
+    });
+  } finally {
+    if (pendingDiffs.length === 0) {
+      unsubscribeState?.();
+      unsubscribeState = null;
+    } else {
+      // Keep listening until the committed controller's first decide() lands.
+      const stop = unsubscribeState;
+      setTimeout(() => {
+        stop?.();
+      }, 6000);
+    }
+  }
+  if (!signal?.aborted) {
+    resolvePendingDiffs(await simHost.snapshot());
+    updateSearchResult(result);
+  }
   return result;
 }
 
@@ -99,6 +154,7 @@ function handleSearchLog(record: SearchLogRecord): void {
       diagnosis: candidate?.diagnosis ?? null,
       providerLabel: store.providerLabel,
       committedAt: performance.now(),
+      changes: null,
     });
     recordChartCommit(record.tick);
   }
@@ -176,6 +232,11 @@ function updateSearchResult(result: SearchResult): void {
       envelope: commit.envelope,
       result: commit.result,
     });
+    recordChartCommitForecast(
+      commit.tick,
+      commit.confirm.incumbent.exportsByWindow,
+      commit.confirm.winner.exportsByWindow,
+    );
   }
   if (result.commit !== null) {
     store.setForecast(result.commit.confirm.winner.exports);

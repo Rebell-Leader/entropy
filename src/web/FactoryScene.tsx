@@ -4,6 +4,8 @@ import { Html, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { Scenario, WorldState } from '../contracts';
 import {
+  BRIDGE_LABEL_OFFSET,
+  MACHINE_LABEL_OFFSETS,
   cargoColor,
   crossingDisplayName,
   gridToWorld,
@@ -275,7 +277,12 @@ function SceneContent(): React.ReactElement {
               </mesh>
             ) : null}
             {!open ? (
-              <Html position={[0, 0.75, 0]} center pointerEvents="none" zIndexRange={[10, 0]}>
+              <Html
+                position={[BRIDGE_LABEL_OFFSET[0], 0.95, BRIDGE_LABEL_OFFSET[1]]}
+                center
+                pointerEvents="none"
+                zIndexRange={[10, 0]}
+              >
                 <div className="scene-label bridge-label bridge-closed">
                   <strong>{crossingDisplayName(bridge.id)}</strong>
                   <span className="bridge-seconds">{secondsLeft}s left</span>
@@ -300,6 +307,7 @@ function SceneContent(): React.ReactElement {
         const outputs =
           machine?.out ?? def.outputs.map((entry) => ({ item: entry.item, stock: 0, reserved: 0 }));
         const lightColor = machineStatusColor(status);
+        const labelOffset = MACHINE_LABEL_OFFSETS[def.id] ?? [0, -1];
         return (
           <group key={def.id} position={[x, 0, z]}>
             <mesh
@@ -368,7 +376,12 @@ function SceneContent(): React.ReactElement {
                 <meshBasicMaterial color="#fbbf24" />
               </mesh>
             ) : null}
-            <Html position={[0, 2.05, 0]} center pointerEvents="none" zIndexRange={[10, 0]}>
+            <Html
+              position={[labelOffset[0], 2.05, labelOffset[1]]}
+              center
+              pointerEvents="none"
+              zIndexRange={[10, 0]}
+            >
               <div className={`scene-label machine-label status-${status}`}>
                 <span
                   className="status-dot"

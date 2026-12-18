@@ -3,7 +3,9 @@ import type { WorldState } from '../contracts';
 export const CHART_WINDOW_TICKS = 3600;
 export const ROLLING_WINDOW_TICKS = 600;
 export const CHART_SAMPLE_INTERVAL_TICKS = 10;
+export const CHART_FORECAST_TICKS = 2400;
 const WINDOW_TICK = 100;
+const FORECAST_WINDOW_COUNT = ROLLING_WINDOW_TICKS / WINDOW_TICK;
 
 export interface ChartSample {
   tick: number;
@@ -17,16 +19,62 @@ export interface ChartMarker {
   kind: ChartMarkerKind;
 }
 
+export interface ChartForecast {
+  tick: number;
+  withoutChange: ChartSample[];
+  withChange: ChartSample[];
+}
+
 export interface ChartData {
   samples: ChartSample[];
   markers: ChartMarker[];
+  forecasts: ChartForecast[];
   referenceExportsPerMinute: number;
 }
 
 export interface ChartTracker {
   recordState(state: WorldState): boolean;
   addMarker(tick: number, kind: ChartMarkerKind): boolean;
+  addCommitForecast(
+    tick: number,
+    withoutChangeWindows: number[],
+    withChangeWindows: number[],
+  ): boolean;
   snapshot(): ChartData;
+}
+
+export function formatExportsPerMinute(value: number): string {
+  return value.toFixed(1);
+}
+
+export function chartDomain(nowTick: number): { startTick: number; endTick: number } {
+  const now = Math.max(nowTick, ROLLING_WINDOW_TICKS);
+  return {
+    startTick: Math.max(0, now - CHART_WINDOW_TICKS),
+    endTick: now + CHART_FORECAST_TICKS,
+  };
+}
+
+export function windowsToPerMinuteSamples(
+  windows: number[],
+  startTick: number,
+): ChartSample[] {
+  const samples: ChartSample[] = [];
+  for (let i = 0; i < windows.length; i++) {
+    let total = 0;
+    const first = Math.max(0, i - FORECAST_WINDOW_COUNT + 1);
+    for (let w = first; w <= i; w++) total += windows[w]!;
+    const elapsed = (i + 1) * WINDOW_TICK;
+    const exportsPerMinute =
+      elapsed < ROLLING_WINDOW_TICKS
+        ? total * (ROLLING_WINDOW_TICKS / elapsed)
+        : total;
+    samples.push({
+      tick: startTick + elapsed,
+      exportsPerMinute,
+    });
+  }
+  return samples;
 }
 
 interface CumulativePoint {
@@ -85,6 +133,7 @@ export function createChartTracker(initialState: WorldState): ChartTracker {
   const referenceExportsPerMinute = rollingExportsPerMinute(cumulative, initialState.tick);
   const samples: ChartSample[] = [];
   const markers: ChartMarker[] = [];
+  const forecasts: ChartForecast[] = [];
   const seedStart = Math.max(
     0,
     Math.ceil((initialState.tick - CHART_WINDOW_TICKS) / CHART_SAMPLE_INTERVAL_TICKS) *
@@ -143,10 +192,40 @@ export function createChartTracker(initialState: WorldState): ChartTracker {
       }
       return true;
     },
+    addCommitForecast(
+      tick: number,
+      withoutChangeWindows: number[],
+      withChangeWindows: number[],
+    ): boolean {
+      for (let i = 0; i < forecasts.length; i++) {
+        if (forecasts[i]!.tick === tick) return false;
+      }
+      let anchorRate = 0;
+      for (let i = 0; i < samples.length; i++) {
+        if (samples[i]!.tick <= tick) anchorRate = samples[i]!.exportsPerMinute;
+        else break;
+      }
+      const anchor: ChartSample = { tick, exportsPerMinute: anchorRate };
+      forecasts.push({
+        tick,
+        withoutChange: [anchor, ...windowsToPerMinuteSamples(withoutChangeWindows, tick)],
+        withChange: [anchor, ...windowsToPerMinuteSamples(withChangeWindows, tick)],
+      });
+      forecasts.sort((a, b) => a.tick - b.tick);
+      while (
+        forecasts.length > 0 &&
+        forecasts[0]!.tick < currentTick - (CHART_WINDOW_TICKS + CHART_FORECAST_TICKS)
+      ) {
+        forecasts.shift();
+      }
+      while (forecasts.length > 4) forecasts.shift();
+      return true;
+    },
     snapshot(): ChartData {
       return {
         samples: samples.slice(),
         markers: markers.slice(),
+        forecasts: forecasts.slice(),
         referenceExportsPerMinute,
       };
     },

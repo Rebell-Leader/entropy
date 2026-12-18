@@ -1,51 +1,69 @@
 import {
-  CHART_WINDOW_TICKS,
-  ROLLING_WINDOW_TICKS,
+  chartDomain,
+  formatExportsPerMinute,
+  type ChartSample,
 } from './live-chart';
 import { useUiStore } from './store';
 
 const WIDTH = 1200;
 const HEIGHT = 64;
 
+function toPoints(
+  samples: ChartSample[],
+  startTick: number,
+  endTick: number,
+  xFor: (tick: number) => number,
+  yFor: (value: number) => number,
+): string {
+  return samples
+    .filter((sample) => sample.tick >= startTick && sample.tick <= endTick)
+    .map((sample) => `${xFor(sample.tick).toFixed(1)},${yFor(sample.exportsPerMinute).toFixed(1)}`)
+    .join(' ');
+}
+
 export function LiveChart(): React.ReactElement {
   const tick = useUiStore((state) => state.tick);
   const samples = useUiStore((state) => state.chartSamples);
   const markers = useUiStore((state) => state.chartMarkers);
-  const reference = useUiStore((state) => state.referenceExportsPerMinute);
-  const endTick = Math.max(tick, ROLLING_WINDOW_TICKS);
-  const startTick = Math.max(0, endTick - CHART_WINDOW_TICKS);
+  const forecasts = useUiStore((state) => state.chartForecasts);
+  const { startTick, endTick } = chartDomain(tick);
   const span = Math.max(1, endTick - startTick);
-  let maxValue = Math.max(1, reference ?? 0);
+  let maxValue = 1;
   for (let i = 0; i < samples.length; i++) {
     maxValue = Math.max(maxValue, samples[i]!.exportsPerMinute);
   }
+  for (let i = 0; i < forecasts.length; i++) {
+    const forecast = forecasts[i]!;
+    for (let j = 0; j < forecast.withoutChange.length; j++) {
+      maxValue = Math.max(maxValue, forecast.withoutChange[j]!.exportsPerMinute);
+    }
+    for (let j = 0; j < forecast.withChange.length; j++) {
+      maxValue = Math.max(maxValue, forecast.withChange[j]!.exportsPerMinute);
+    }
+  }
   const xFor = (value: number): number => ((value - startTick) / span) * WIDTH;
   const yFor = (value: number): number => HEIGHT - (value / maxValue) * HEIGHT;
-  const points = samples
-    .filter((sample) => sample.tick >= startTick && sample.tick <= endTick)
-    .map((sample) => `${xFor(sample.tick).toFixed(1)},${yFor(sample.exportsPerMinute).toFixed(1)}`)
-    .join(' ');
+  const points = toPoints(samples, startTick, endTick, xFor, yFor);
   const visibleMarkers = markers.filter(
     (marker) => marker.tick >= startTick && marker.tick <= endTick,
   );
   const latestSample = samples.length > 0 ? samples[samples.length - 1]! : null;
+  const nowX = xFor(tick);
 
   return (
     <section className="live-chart" aria-label="Live exports per minute chart">
       <div className="live-chart-header">
         <strong>exports / min</strong>
-        <span>last 6 min · rolling 60 s</span>
+        <span>last 6 min + 4 min forecast · rolling 60 s</span>
         <span className="live-chart-current">
-          live rolling {latestSample === null ? '…' : latestSample.exportsPerMinute}
+          live rolling{' '}
+          {latestSample === null ? '…' : formatExportsPerMinute(latestSample.exportsPerMinute)}
         </span>
-        {reference !== null ? (
-          <span className="live-chart-reference">
-            <span className="dash-key" /> undisturbed reference {reference}/min
-          </span>
-        ) : null}
         <span className="live-chart-keys">
           <span className="marker-key marker-command" /> command
           <span className="marker-key marker-commit" /> commit
+          <span className="dash-key dash-without" /> without the change
+          <span className="dash-key dash-with" /> with the change
         </span>
       </div>
       <svg
@@ -62,18 +80,52 @@ export function LiveChart(): React.ReactElement {
           strokeWidth="1"
           vectorEffect="non-scaling-stroke"
         />
-        {reference !== null ? (
+        {tick >= startTick && tick <= endTick ? (
           <line
-            x1="0"
-            y1={yFor(reference)}
-            x2={WIDTH}
-            y2={yFor(reference)}
-            stroke="#94a3b8"
-            strokeWidth="1.2"
-            strokeDasharray="7 5"
+            x1={nowX}
+            y1="0"
+            x2={nowX}
+            y2={HEIGHT}
+            stroke="#475569"
+            strokeWidth="1"
+            strokeDasharray="3 3"
             vectorEffect="non-scaling-stroke"
           />
         ) : null}
+        {forecasts.map((forecast, index) => {
+          const withoutPoints = toPoints(
+            forecast.withoutChange,
+            startTick,
+            endTick,
+            xFor,
+            yFor,
+          );
+          const withPoints = toPoints(forecast.withChange, startTick, endTick, xFor, yFor);
+          return (
+            <g key={`forecast-${forecast.tick}-${index}`}>
+              {withoutPoints.length > 0 ? (
+                <polyline
+                  points={withoutPoints}
+                  fill="none"
+                  stroke="#ef4444"
+                  strokeWidth="1.5"
+                  strokeDasharray="6 4"
+                  vectorEffect="non-scaling-stroke"
+                />
+              ) : null}
+              {withPoints.length > 0 ? (
+                <polyline
+                  points={withPoints}
+                  fill="none"
+                  stroke="#22c55e"
+                  strokeWidth="1.5"
+                  strokeDasharray="6 4"
+                  vectorEffect="non-scaling-stroke"
+                />
+              ) : null}
+            </g>
+          );
+        })}
         {points.length > 0 ? (
           <polyline
             points={points}

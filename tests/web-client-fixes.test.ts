@@ -27,6 +27,7 @@ import { expiredEffects, effectsExpired } from '../src/web/effects';
 import { runClientSearch } from '../src/web/search-client';
 import {
   onEffectExpired,
+  recordChartCommitForecast,
   startClientSim,
   stepClientSim,
   stopClientSim,
@@ -260,6 +261,20 @@ describe('web client fixes (steer 2026-12-18 A)', () => {
     stepClientSim();
     expect(expired).toBe(1);
     unsubscribe();
+    stopClientSim();
+  });
+
+  it('records commit forecast lines in the live chart store', async () => {
+    useUiStore.getState().reset();
+    await startClientSim({ snapshot: buildSplitRiverWarmStart(1), speed: 0 });
+    recordChartCommitForecast(2400, [1, 2, 3, 4, 5, 6], [2, 3, 4, 5, 6, 7]);
+    const forecasts = useUiStore.getState().chartForecasts;
+    expect(forecasts).toHaveLength(1);
+    expect(forecasts[0]!.tick).toBe(2400);
+    expect(forecasts[0]!.withoutChange[0]!.tick).toBe(2400);
+    expect(forecasts[0]!.withChange[1]!.exportsPerMinute).toBe(12);
+    expect(forecasts[0]!.withChange[2]!.exportsPerMinute).toBe(15);
+    expect(forecasts[0]!.withChange[6]!.exportsPerMinute).toBe(27);
     stopClientSim();
   });
 

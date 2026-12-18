@@ -62,6 +62,7 @@ export function CandidateTray(): React.ReactElement {
   const selectedCandidateId = useUiStore((state) => state.selectedCandidateId);
   const selectCandidate = useUiStore((state) => state.selectCandidate);
   const commitForecast = useUiStore((state) => state.commitForecast);
+  const commitChanges = useUiStore((state) => state.commitChanges);
   const [now, setNow] = useState(() => performance.now());
 
   useEffect(() => {
@@ -132,6 +133,9 @@ export function CandidateTray(): React.ReactElement {
                         ? 'Policy mutation'
                         : '—')}
                 </div>
+                {commitChanges !== null && commitChanges.candidateId === candidate.id ? (
+                  <div className="candidate-changes">{commitChanges.changes}</div>
+                ) : null}
                 <CandidateSparkline candidate={candidate} incumbent={incumbent} />
                 <div className="candidate-meta">
                   {actual !== null ? (

@@ -136,6 +136,17 @@ export function recordChartCommit(tick: number): void {
   }
 }
 
+export function recordChartCommitForecast(
+  tick: number,
+  withoutChangeWindows: number[],
+  withChangeWindows: number[],
+): void {
+  if (chartTracker === null) return;
+  if (chartTracker.addCommitForecast(tick, withoutChangeWindows, withChangeWindows)) {
+    useUiStore.getState().setChartData(chartTracker.snapshot());
+  }
+}
+
 export function onEffectExpired(listener: EffectExpiredListener): () => void {
   effectExpiredListeners.push(listener);
   return () => {

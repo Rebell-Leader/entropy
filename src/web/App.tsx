@@ -6,6 +6,7 @@ import { CommitBanner } from './CommitBanner';
 import { DebugCanvas } from './DebugCanvas';
 import { FactoryScene } from './FactoryScene';
 import { LiveChart } from './LiveChart';
+import { formatExportsPerMinute } from './live-chart';
 import { requestCommand } from './command-client';
 import {
   FORECAST_HORIZON,
@@ -195,7 +196,12 @@ export function App(): React.ReactElement {
           exports <strong>{state?.exports ?? 0}</strong> <span className="tag">live</span>
         </div>
         <div className="metric">
-          exports/min <strong>{liveExportsPerMinute ?? '…'}</strong>{' '}
+          exports/min{' '}
+          <strong>
+            {liveExportsPerMinute === null
+              ? '…'
+              : formatExportsPerMinute(liveExportsPerMinute)}
+          </strong>{' '}
           <span className="tag">live</span>
         </div>
         <div className="metric">

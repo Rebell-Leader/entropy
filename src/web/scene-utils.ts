@@ -97,6 +97,49 @@ export function entityDisplayName(kind: 'crossing' | 'machine', id: string): str
   return kind === 'crossing' ? crossingDisplayName(id) : machineDisplayName(id);
 }
 
+export const MACHINE_LABEL_OFFSETS: Record<string, [number, number]> = {
+  mine_iron: [-1.3, -0.8],
+  smelter: [0, -1.1],
+  mine_copper: [-1.3, 0.8],
+  refinery: [-1.4, -0.8],
+  mill: [-1.4, -0.8],
+  assembly: [-1.6, -1.0],
+  dock: [1.5, -1.0],
+  mine_backup: [1.3, -0.8],
+};
+
+export const BRIDGE_LABEL_OFFSET: [number, number] = [0, -1.5];
+
+export function machineLabelPosition(
+  scenario: Scenario,
+  machineId: string,
+): [number, number] | null {
+  const machine = scenario.machines.find((candidate) => candidate.id === machineId);
+  if (machine === undefined) return null;
+  const node = scenario.nodes.find((candidate) => candidate.id === machine.node);
+  if (node === undefined) return null;
+  const [x, z] = gridToWorld(scenario, node.x, node.y);
+  const offset = MACHINE_LABEL_OFFSETS[machineId] ?? [0, -1.0];
+  return [x + offset[0], z + offset[1]];
+}
+
+export function bridgeLabelPosition(
+  scenario: Scenario,
+  crossingId: string,
+): [number, number] | null {
+  const crossing = scenario.crossings.find((candidate) => candidate.id === crossingId);
+  const edgeId = crossing?.edges[0];
+  if (edgeId === undefined) return null;
+  const edge = scenario.edges.find((candidate) => candidate.id === edgeId);
+  if (edge === undefined) return null;
+  const from = scenario.nodes.find((candidate) => candidate.id === edge.from);
+  const to = scenario.nodes.find((candidate) => candidate.id === edge.to);
+  if (from === undefined || to === undefined) return null;
+  const [ax, az] = gridToWorld(scenario, from.x, from.y);
+  const [bx, bz] = gridToWorld(scenario, to.x, to.y);
+  return [(ax + bx) / 2 + BRIDGE_LABEL_OFFSET[0], (az + bz) / 2 + BRIDGE_LABEL_OFFSET[1]];
+}
+
 export function machineStatusWord(status: string): string | null {
   return status === 'running' ? null : status;
 }

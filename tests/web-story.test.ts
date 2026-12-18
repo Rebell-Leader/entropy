@@ -1,19 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { buildSplitRiverWarmStart, splitRiverScenario } from '../src/scenarios/split-river';
-import { fork, tick } from '../src/sim';
+import { defaultSettings, fork, tick } from '../src/sim';
 import {
+  CHART_FORECAST_TICKS,
   CHART_SAMPLE_INTERVAL_TICKS,
   CHART_WINDOW_TICKS,
   ROLLING_WINDOW_TICKS,
+  chartDomain,
   createChartTracker,
+  formatExportsPerMinute,
+  windowsToPerMinuteSamples,
 } from '../src/web/live-chart';
 import { FORECAST_HORIZON } from '../src/web/interventions';
 import {
   SCENE_PITCH_DEGREES,
+  bridgeLabelPosition,
+  machineLabelPosition,
   machineStatusWord,
   sceneCameraPosition,
   sceneCameraZoom,
 } from '../src/web/scene-utils';
+import { settingsChangeSummary } from '../src/web/settings-diff';
 import { providerFooterHint } from '../src/web/search-client';
 import { COMMIT_BANNER_MS, useUiStore } from '../src/web/store';
 
@@ -54,11 +61,52 @@ describe('story on screen and scene readability (steer 2026-12-18 14:35)', () =>
     expect(machineStatusWord('blocked')).toBe('blocked');
   });
 
+  it('formats exports per minute with one decimal everywhere', () => {
+    expect(formatExportsPerMinute(13.799999999999997)).toBe('13.8');
+    expect(formatExportsPerMinute(11)).toBe('11.0');
+    expect(formatExportsPerMinute(0.04)).toBe('0.0');
+  });
+
+  it('extends the chart to the right of now by 2,400 ticks', () => {
+    expect(CHART_FORECAST_TICKS).toBe(2400);
+    expect(chartDomain(5000)).toEqual({ startTick: 1400, endTick: 7400 });
+    expect(chartDomain(0)).toEqual({ startTick: 0, endTick: 3000 });
+    expect(chartDomain(3600)).toEqual({ startTick: 0, endTick: 6000 });
+  });
+
+  it('converts forecast windows to rolling exports per minute like the live line', () => {
+    const samples = windowsToPerMinuteSamples([1, 2, 3, 4, 5, 6, 7], 2400);
+    expect(samples).toHaveLength(7);
+    expect(samples[0]).toEqual({ tick: 2500, exportsPerMinute: 6 });
+    expect(samples[1]).toEqual({ tick: 2600, exportsPerMinute: 9 });
+    expect(samples[5]).toEqual({ tick: 3000, exportsPerMinute: 21 });
+    expect(samples[6]).toEqual({ tick: 3100, exportsPerMinute: 27 });
+  });
+
+  it('records commit forecasts without and with the change from the commit tick', () => {
+    const warm = fork(buildSplitRiverWarmStart(1));
+    const tracker = createChartTracker(warm);
+    const anchorRate = tracker.snapshot().samples[tracker.snapshot().samples.length - 1]!
+      .exportsPerMinute;
+    expect(tracker.addCommitForecast(2400, [1, 2, 3], [4, 5, 6])).toBe(true);
+    expect(tracker.addCommitForecast(2400, [1, 2, 3], [4, 5, 6])).toBe(false);
+    const forecasts = tracker.snapshot().forecasts;
+    expect(forecasts).toHaveLength(1);
+    expect(forecasts[0]!.tick).toBe(2400);
+    expect(forecasts[0]!.withoutChange[0]).toEqual({ tick: 2400, exportsPerMinute: anchorRate });
+    expect(forecasts[0]!.withChange[0]).toEqual({ tick: 2400, exportsPerMinute: anchorRate });
+    expect(forecasts[0]!.withoutChange[1]!.exportsPerMinute).toBe(6);
+    expect(forecasts[0]!.withChange[1]!.exportsPerMinute).toBe(24);
+    expect(forecasts[0]!.withoutChange[2]!.exportsPerMinute).toBe(9);
+    expect(forecasts[0]!.withChange[2]!.exportsPerMinute).toBe(27);
+  });
+
   it('records rolling exports per minute every 10 ticks and chart markers', () => {
     const warm = fork(buildSplitRiverWarmStart(1));
     const tracker = createChartTracker(warm);
     const initial = tracker.snapshot();
     expect(initial.referenceExportsPerMinute).toBeGreaterThan(0);
+    expect(initial.forecasts).toEqual([]);
     expect(initial.samples.length).toBeGreaterThan(0);
     expect(initial.samples[initial.samples.length - 1]!.tick).toBe(warm.tick);
     expect(initial.samples[initial.samples.length - 1]!.exportsPerMinute).toBe(
@@ -83,15 +131,73 @@ describe('story on screen and scene readability (steer 2026-12-18 14:35)', () =>
     expect(ROLLING_WINDOW_TICKS).toBe(600);
   });
 
+  it('places machine and bridge labels without overlaps at the default zoom', () => {
+    const positions = splitRiverScenario.machines.map((machine) => ({
+      id: machine.id,
+      position: machineLabelPosition(splitRiverScenario, machine.id)!,
+    }));
+    expect(positions).toHaveLength(8);
+    for (let i = 0; i < positions.length; i++) {
+      expect(positions[i]!.position).not.toBeNull();
+      expect(positions[i]!.position[0]).toBeGreaterThanOrEqual(0);
+      expect(positions[i]!.position[0]).toBeLessThanOrEqual(32);
+      expect(positions[i]!.position[1]).toBeGreaterThanOrEqual(0);
+      expect(positions[i]!.position[1]).toBeLessThanOrEqual(24);
+      for (let j = i + 1; j < positions.length; j++) {
+        const distance = Math.hypot(
+          positions[i]!.position[0] - positions[j]!.position[0],
+          positions[i]!.position[1] - positions[j]!.position[1],
+        );
+        expect(distance).toBeGreaterThan(2.5);
+      }
+    }
+    const bridgePositions = splitRiverScenario.crossings.map((crossing) => ({
+      id: crossing.id,
+      position: bridgeLabelPosition(splitRiverScenario, crossing.id)!,
+    }));
+    for (const bridge of bridgePositions) {
+      for (const machine of positions) {
+        const distance = Math.hypot(
+          bridge.position[0] - machine.position[0],
+          bridge.position[1] - machine.position[1],
+        );
+        expect(distance).toBeGreaterThan(2.5);
+      }
+    }
+  });
+
+  it('summarizes up to three settings changes in plain words', () => {
+    const before = defaultSettings(splitRiverScenario);
+    const after = structuredClone(before);
+    after.backup.enabled = true;
+    after.routing = 'least_congested';
+    const copper = after.lanes.find((lane) => lane.lane === 'cu');
+    copper!.weight = 3;
+    const gear = after.lanes.find((lane) => lane.lane === 'ge');
+    gear!.minUnits = 2;
+    expect(settingsChangeSummary(before, after)).toBe(
+      'backup mine off → on · copper lane weight 5 → 3 · routing shortest → least congested',
+    );
+    expect(settingsChangeSummary(before, structuredClone(before))).toBeNull();
+  });
+
   it('stores chart data and a 6-second commit banner', () => {
     useUiStore.getState().reset();
     const store = useUiStore.getState();
     store.setChartData({
       samples: [{ tick: 10, exportsPerMinute: 11 }],
       markers: [{ tick: 10, kind: 'command' }],
+      forecasts: [
+        {
+          tick: 10,
+          withoutChange: [{ tick: 20, exportsPerMinute: 9 }],
+          withChange: [{ tick: 20, exportsPerMinute: 12 }],
+        },
+      ],
       referenceExportsPerMinute: 11,
     });
     expect(useUiStore.getState().chartSamples).toHaveLength(1);
+    expect(useUiStore.getState().chartForecasts).toHaveLength(1);
     expect(useUiStore.getState().referenceExportsPerMinute).toBe(11);
     expect(COMMIT_BANNER_MS).toBe(6000);
     store.showCommitBanner({
@@ -100,10 +206,19 @@ describe('story on screen and scene readability (steer 2026-12-18 14:35)', () =>
       diagnosis: 'fix copper lane',
       providerLabel: 'fixture',
       committedAt: 1000,
+      changes: null,
     });
     expect(useUiStore.getState().commitBanner?.diagnosis).toBe('fix copper lane');
+    store.updateCommitBannerChanges('g1-model-0-0', 'backup mine off → on');
+    expect(useUiStore.getState().commitBanner?.changes).toBe('backup mine off → on');
+    store.setCommitChanges({
+      candidateId: 'g1-model-0-0',
+      changes: 'backup mine off → on',
+    });
+    expect(useUiStore.getState().commitChanges?.changes).toBe('backup mine off → on');
     useUiStore.getState().clearCommitBanner();
     expect(useUiStore.getState().commitBanner).toBeNull();
     useUiStore.getState().reset();
+    expect(useUiStore.getState().commitChanges).toBeNull();
   });
 });

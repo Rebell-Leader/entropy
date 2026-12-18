@@ -37,7 +37,7 @@ Worker scripts in production are served with `Content-Security-Policy: connect-s
 
 ## Deploy
 
-Live deployment: https://entropy-oxj9.onrender.com (single Render web service, live provider).
+Live deployment: https://entropy-oxj9.onrender.com (single Render web service, live provider). The free host may take about a minute to wake after inactivity.
 
 The repository includes a single-process `Dockerfile` and a Render blueprint (`render.yaml`).
 
@@ -60,10 +60,34 @@ docker run --rm -p 3000:3000 -e PORT=3000 -e PROVIDER_DEFAULT=fixture entropy
 
 ## Measured results
 
-The generality suite (`npm run exp -- --suite`, six disruptions, three model runs each) is recorded in `docs/decisions.md` with JSON/Markdown outputs in `experiments/out/`. All arms beat the default controller in every disruption; mutation-only search matched or beat the model arm in four of six disruptions at equal wall time, and the model arm led in two. The model arm's first commit landed in about 2–8 seconds with a readable diagnosis. The data supports parity on final output, not that the model is better than search.
+Public demo: https://entropy-oxj9.onrender.com (Render free plan; it may take about a minute to wake after inactivity).
+
+Generality suite (`npm run exp -- --suite`, six disruptions, three model runs each; full details in `docs/decisions.md` and `experiments/out/`):
+
+| Disruption | Default | congestion.js | Mutation-only (equal wall) | Model (3 runs) |
+|---|---:|---:|---:|---|
+| central bridge closed 600 | 45 | 54 | 51 (14.6s) | 54 / 54 / 55 |
+| south bridge closed 600 | 56 | 57 | 59 (14.4s) | 58 / 58 / 58 |
+| both bridges closed 300 | 50 | 53 | 55 (11.1s) | 54 / 52 / 55 |
+| cut_power firm 50% for 1200 | 53 | 53 | 55 (18.8s) | 57 / 56 / 56 |
+| slow_loaded_units factor 3 for 900 | 44 | 46 | 52 (8.1s) | 51 / 51 / 51 |
+| slow_machine refinery factor 3 for 900 | 44 | 44 | 47 (14.5s) | 47 / 47 / 47 |
+
+Mutation-only search matched or beat the model arm in 4 of 6 disruptions at equal wall time. All arms beat the default controller in every disruption; the model arm's first commit landed in about 2–8 seconds with a readable diagnosis. The data supports parity on final output, not that the model is better than search.
+
+Live proposal numbers (closure snapshot, horizon 2,400):
+
+- First recorded live run: 20/20 proposals valid; exports min 47 / median 53 / max 54; median latency 3547 ms; median completion tokens 1773; mutation-only baseline best 51 in equal wall time.
+- Tuned run with `reasoning_effort: none`: 19/20 proposals valid (95.0%); exports min 48 / median 53 / max 55; median latency 1214 ms, p90 1403 ms; median completion tokens 414.5; one rejection by the X5 smoke test; mutation-only baseline best 50 in equal wall time.
+- Served models: `deepseek-v4p1-flash-1214-ultrafast` and `glm-5p3`.
 
 ## Credits and disclosure
 
 Built with React, three.js, @react-three/fiber, @react-three/drei, @react-three/xr, zustand, Zod, Hono, @hono/node-server, OpenAI-compatible Fireworks endpoints, Vite, TypeScript, Vitest, fast-check and tsx. Library licences are listed in `docs/05-stack.md`.
 
-The planning documents in `docs/` were drafted with Claude (Anthropic) outside Nexus. No application code was produced that way. Application code was written through OpenCode on Nexus; runtime controller generation uses Nexus Auto (`auto`). Prior work and generated components are disclosed here as required by the event waiver.
+Disclosure, as facts:
+
+- Claude (Anthropic), outside Nexus, wrote: the planning documents in `docs/` (rules summary, analysis, architecture, domain model, stack, build plan, code-controller spec, provider setup), the work-package briefs in `build/`, the runner script `build/run.sh`, and the reviewer notes in `build/steer-log/` and the reviewer entries in `docs/decisions.md`.
+- Claude reviewed each work package: read the code, re-ran `npm run check` and the experiment scripts in a second environment, opened the running page in a browser, and wrote the steering notes that the coding agent then implemented.
+- All application code, tests, fixtures, prompts, scenario tuning and deployment configuration were written by open-weight models through OpenCode on Fireworks Nexus (`auto`), by the team's registered builders. `BUILD_LOG.md` lists every session.
+- Runtime inference: controller generation and command parsing call Nexus Auto (`auto`).
