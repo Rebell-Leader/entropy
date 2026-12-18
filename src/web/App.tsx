@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { CandidateTray } from './CandidateTray';
 import { DebugCanvas } from './DebugCanvas';
 import { FactoryScene } from './FactoryScene';
 import {
@@ -8,6 +9,11 @@ import {
   presetsFor,
   type InterventionPreset,
 } from './interventions';
+import {
+  disposeSearchClient,
+  refreshProviderLabel,
+  triggerClientSearch,
+} from './search-client';
 import {
   getClientHost,
   getClientScenario,
@@ -52,6 +58,11 @@ export function App(): React.ReactElement {
     };
   }, [scenario]);
 
+  useEffect(() => {
+    void refreshProviderLabel();
+    return () => disposeSearchClient();
+  }, []);
+
   async function handlePreset(preset: InterventionPreset): Promise<void> {
     const current = getSimState();
     if (current === null) return;
@@ -90,6 +101,7 @@ export function App(): React.ReactElement {
       useUiStore.getState().setMessage(`accepted · effective tick ${result.effectiveTick}`);
       useUiStore.getState().setForecast(currentPreview.previewExports);
       useUiStore.getState().setPreview(null);
+      void triggerClientSearch();
     } else {
       useUiStore.getState().setMessage(`rejected: ${result.reason}`);
     }
@@ -177,6 +189,7 @@ export function App(): React.ReactElement {
           {message !== null ? <div className="message">{message}</div> : null}
         </aside>
       </main>
+      <CandidateTray />
       <footer className="controls">
         <button type="button" onClick={() => setClientSpeed(speed === 0 ? 1 : 0)}>
           {speed === 0 ? 'Run' : 'Pause'}
@@ -191,6 +204,9 @@ export function App(): React.ReactElement {
             {value}x
           </button>
         ))}
+        <button type="button" onClick={() => void triggerClientSearch()}>
+          Search now
+        </button>
         <button
           type="button"
           className={view === 'scene' ? 'active' : ''}

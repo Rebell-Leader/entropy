@@ -167,6 +167,135 @@ body,
   color: #fbbf24;
 }
 
+.candidate-tray {
+  background: #0a1623;
+  border-top: 1px solid #1e3347;
+  padding: 8px 14px 10px;
+  max-height: 190px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tray-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.search-status {
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.search-done {
+  color: #34d399;
+}
+
+.search-searching {
+  color: #fbbf24;
+}
+
+.search-error,
+.search-aborted {
+  color: #f87171;
+}
+
+.candidate-list {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.candidate-empty {
+  color: #64748b;
+  font-size: 12px;
+  padding: 8px 0;
+}
+
+.candidate-card {
+  flex: 0 0 230px;
+  text-align: left;
+  background: #0f2032;
+  border: 1px solid #24425b;
+  border-radius: 6px;
+  padding: 8px;
+  color: #e2e8f0;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+}
+
+.candidate-card:hover {
+  border-color: #38bdf8;
+}
+
+.candidate-card.selected {
+  border-color: #fbbf24;
+}
+
+.candidate-card.status-winner {
+  border-color: #34d399;
+  box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.25);
+}
+
+.candidate-card.status-invalid {
+  opacity: 0.78;
+  border-color: #7f1d1d;
+}
+
+.candidate-card.status-tie {
+  border-color: #64748b;
+}
+
+.candidate-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.candidate-top .origin {
+  text-transform: uppercase;
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  color: #7dd3fc;
+}
+
+.candidate-top .model {
+  color: #cbd5e1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.candidate-top .status {
+  margin-left: auto;
+  color: #94a3b8;
+}
+
+.candidate-diagnosis {
+  color: #e2e8f0;
+  line-height: 1.35;
+  max-height: 44px;
+  overflow: hidden;
+}
+
+.candidate-meta {
+  color: #94a3b8;
+}
+
+.candidate-meta strong {
+  color: #f8fafc;
+}
+
+.candidate-reason {
+  color: #fca5a5;
+}
+
 .debug-canvas {
   display: block;
   width: 100%;

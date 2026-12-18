@@ -1,9 +1,11 @@
-import type { Scenario, WorldState } from '../contracts';
+import type { Scenario, SimHost, WorldState } from '../contracts';
 import { LocalSimHost } from '../hosts/LocalSimHost';
+import { WorkerSimHost } from '../hosts/WorkerSimHost';
 import { buildSplitRiverWarmStart, splitRiverScenario } from '../scenarios/split-river';
+import { defaultSettings } from '../sim';
 import { useUiStore, type SimSpeed } from './store';
 
-let host: LocalSimHost | null = null;
+let host: SimHost | null = null;
 let scenario: Scenario = splitRiverScenario;
 let previous: WorldState | null = null;
 let latest: WorldState | null = null;
@@ -16,9 +18,10 @@ export interface StartClientSimOptions {
   speed?: SimSpeed;
 }
 
-export async function startClientSim(options: StartClientSimOptions = {}): Promise<LocalSimHost> {
+export async function startClientSim(options: StartClientSimOptions = {}): Promise<SimHost> {
   if (host !== null) return host;
-  const h = new LocalSimHost();
+  const useWorker = typeof Worker !== 'undefined';
+  const h: SimHost = useWorker ? new WorkerSimHost() : new LocalSimHost();
   const speed = options.speed ?? 1;
   h.setSpeed(speed);
   unsubscribe = h.onState((state) => {
@@ -29,6 +32,15 @@ export async function startClientSim(options: StartClientSimOptions = {}): Promi
   });
   const snapshot = options.snapshot ?? buildSplitRiverWarmStart(options.seed ?? 1);
   await h.start({ scenarioId: scenario.id, seed: options.seed ?? 1, snapshot });
+  await h.register('default', {
+    kind: 'policy',
+    policy: {
+      v: 1,
+      name: 'default',
+      base: defaultSettings(scenario),
+      rules: [],
+    },
+  });
   latest = await h.snapshot();
   previous = latest;
   lastUpdateAt = performance.now();
@@ -72,7 +84,7 @@ export function getClientScenario(): Scenario {
   return scenario;
 }
 
-export function getClientHost(): LocalSimHost | null {
+export function getClientHost(): SimHost | null {
   return host;
 }
 
@@ -82,5 +94,7 @@ export function setClientSpeed(speed: SimSpeed): void {
 }
 
 export function stepClientSim(): void {
-  host?.step();
+  if (host !== null && 'step' in host && typeof host.step === 'function') {
+    (host as LocalSimHost).step();
+  }
 }
