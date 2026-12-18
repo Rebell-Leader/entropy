@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { CandidateTray } from './CandidateTray';
 import { CodeView } from './CodeView';
+import { CommitBanner } from './CommitBanner';
 import { DebugCanvas } from './DebugCanvas';
 import { FactoryScene } from './FactoryScene';
+import { LiveChart } from './LiveChart';
 import {
   FORECAST_HORIZON,
   crossingQueueCount,
@@ -12,6 +14,7 @@ import {
 } from './interventions';
 import {
   disposeSearchClient,
+  providerFooterHint,
   refreshProviderLabel,
   triggerClientSearch,
 } from './search-client';
@@ -31,6 +34,7 @@ import {
   getClientScenario,
   getSimState,
   onEffectExpired,
+  recordChartCommand,
   setClientSpeed,
 } from './sim-client';
 import { useUiStore, type SimSpeed } from './store';
@@ -53,6 +57,9 @@ export function App(): React.ReactElement {
   const replayStatus = useUiStore((state) => state.replayStatus);
   const replayMessage = useUiStore((state) => state.replayMessage);
   const lastCommandAt = useUiStore((state) => state.lastCommandAt);
+  const chartSamples = useUiStore((state) => state.chartSamples);
+  const liveExportsPerMinute =
+    chartSamples.length > 0 ? chartSamples[chartSamples.length - 1]!.exportsPerMinute : null;
   const scenario = getClientScenario();
   const state = getSimState();
   const batteryPct =
@@ -127,6 +134,7 @@ export function App(): React.ReactElement {
     appendRunLog({ type: 'command', tick: current.tick, envelope, result });
     if (result.ok) {
       useUiStore.getState().markCommandAccepted(performance.now());
+      recordChartCommand(current.tick);
       useUiStore.getState().setMessage(`accepted · effective tick ${result.effectiveTick}`);
       useUiStore.getState().setForecast(currentPreview.previewExports);
       useUiStore.getState().setPreview(null);
@@ -152,6 +160,10 @@ export function App(): React.ReactElement {
           exports <strong>{state?.exports ?? 0}</strong> <span className="tag">live</span>
         </div>
         <div className="metric">
+          exports/min <strong>{liveExportsPerMinute ?? '…'}</strong>{' '}
+          <span className="tag">live</span>
+        </div>
+        <div className="metric">
           battery <strong>{batteryPct}%</strong>
           <span className="battery-bar">
             <span className="battery-fill" style={{ width: `${batteryPct}%` }} />
@@ -172,13 +184,14 @@ export function App(): React.ReactElement {
             </div>
           ) : (
             <div className="metric">
-              forecast <strong>{commitForecast.forecastExports}</strong>/{commitForecast.horizon}{' '}
+              next 4 min forecast{' '}
+              <strong>{commitForecast.forecastExports}</strong>/{commitForecast.horizon}{' '}
               <span className="tag">forecast</span>
             </div>
           )
         ) : (
           <div className="metric">
-            forecast <strong>{forecast ?? '…'}</strong>/{FORECAST_HORIZON}{' '}
+            next 4 min forecast <strong>{forecast ?? '…'}</strong>/{FORECAST_HORIZON}{' '}
             <span className="tag">forecast</span>
           </div>
         )}
@@ -219,8 +232,8 @@ export function App(): React.ReactElement {
               <div className="preview-title">{preview.label}</div>
               <div>
                 baseline forecast <strong>+{preview.baselineExports}</strong> →{' '}
-                <strong>+{preview.previewExports}</strong> over {preview.horizon} ticks{' '}
-                <span className="tag">forecast</span>
+                <strong>+{preview.previewExports}</strong> over {preview.horizon} ticks (next 4
+                min) <span className="tag">forecast</span>
               </div>
               {selectedEntity.kind === 'crossing' ? (
                 <div>
@@ -245,6 +258,7 @@ export function App(): React.ReactElement {
         </aside>
         <div className="canvas-column">
           {view === 'scene' ? <FactoryScene /> : <DebugCanvas />}
+          <CommitBanner />
           <div className="item-legend">
             {ITEM_ORDER.map((item) => (
               <span key={item} className="legend-item">
@@ -256,6 +270,7 @@ export function App(): React.ReactElement {
         </div>
         <CodeView open={codeOpen} onToggle={() => setCodeOpen((open) => !open)} />
       </main>
+      <LiveChart />
       <CandidateTray />
       <footer className="controls">
         <button type="button" onClick={() => setClientSpeed(speed === 0 ? 1 : 0)}>
@@ -303,7 +318,7 @@ export function App(): React.ReactElement {
         {replayMessage !== null ? (
           <span className={`replay-status replay-${replayStatus}`}>{replayMessage}</span>
         ) : null}
-        <span className="hint">factory runs live · {providerLabel} mode</span>
+        <span className="hint">{providerFooterHint(providerLabel)}</span>
       </footer>
     </div>
   );

@@ -1,10 +1,20 @@
 import { create } from 'zustand';
 import type { Candidate, PlayerCommand } from '../contracts';
 import type { SelectedEntity } from './interventions';
+import type { ChartData, ChartMarker, ChartSample } from './live-chart';
 
 export type SimSpeed = 0 | 1 | 2 | 4;
 export type SearchStatus = 'idle' | 'searching' | 'done' | 'aborted' | 'error';
 export type ReplayStatus = 'idle' | 'replaying' | 'ok' | 'failed';
+export const COMMIT_BANNER_MS = 6000;
+
+export interface CommitBanner {
+  candidateId: string;
+  origin: string;
+  diagnosis: string | null;
+  providerLabel: string;
+  committedAt: number;
+}
 
 export interface ForecastPreview {
   label: string;
@@ -43,6 +53,10 @@ interface UiState {
   lastCommandAt: number | null;
   timeToFixSeconds: number | null;
   commitForecast: CommitForecast | null;
+  chartSamples: ChartSample[];
+  chartMarkers: ChartMarker[];
+  referenceExportsPerMinute: number | null;
+  commitBanner: CommitBanner | null;
   runLogCount: number;
   replayStatus: ReplayStatus;
   replayMessage: string | null;
@@ -67,6 +81,9 @@ interface UiState {
   setTimeToFix: (seconds: number) => void;
   setCommitForecast: (forecast: CommitForecast | null) => void;
   updateForecastActual: (tick: number, exports: number) => void;
+  setChartData: (data: ChartData) => void;
+  showCommitBanner: (banner: CommitBanner) => void;
+  clearCommitBanner: () => void;
   setRunLogCount: (count: number) => void;
   setReplayState: (status: ReplayStatus, message: string | null) => void;
   reset: () => void;
@@ -78,7 +95,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   providerLabel: 'fixture',
   selectedEntity: { kind: 'crossing', id: 'bridge_central' },
   forecast: null,
-  forecastHorizon: 1200,
+  forecastHorizon: 2400,
   preview: null,
   message: null,
   searchStatus: 'idle',
@@ -92,6 +109,10 @@ export const useUiStore = create<UiState>((set, get) => ({
   lastCommandAt: null,
   timeToFixSeconds: null,
   commitForecast: null,
+  chartSamples: [],
+  chartMarkers: [],
+  referenceExportsPerMinute: null,
+  commitBanner: null,
   runLogCount: 0,
   replayStatus: 'idle',
   replayMessage: null,
@@ -155,6 +176,14 @@ export const useUiStore = create<UiState>((set, get) => ({
       });
     }
   },
+  setChartData: ({ samples, markers, referenceExportsPerMinute }) =>
+    set({
+      chartSamples: samples,
+      chartMarkers: markers,
+      referenceExportsPerMinute,
+    }),
+  showCommitBanner: (commitBanner) => set({ commitBanner }),
+  clearCommitBanner: () => set({ commitBanner: null }),
   setRunLogCount: (runLogCount) => set({ runLogCount }),
   setReplayState: (replayStatus, replayMessage) => set({ replayStatus, replayMessage }),
   reset: () =>
@@ -176,6 +205,10 @@ export const useUiStore = create<UiState>((set, get) => ({
       lastCommandAt: null,
       timeToFixSeconds: null,
       commitForecast: null,
+      chartSamples: [],
+      chartMarkers: [],
+      referenceExportsPerMinute: null,
+      commitBanner: null,
       runLogCount: 0,
       replayStatus: 'idle',
       replayMessage: null,

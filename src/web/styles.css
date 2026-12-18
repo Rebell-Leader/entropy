@@ -542,58 +542,55 @@ body,
 
 .scene-label {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 1px;
-  padding: 2px 5px;
-  background: rgba(5, 11, 18, 0.82);
-  border: 1px solid #334155;
+  gap: 4px;
+  padding: 1px 4px;
+  background: rgba(5, 11, 18, 0.72);
+  border: 1px solid rgba(51, 65, 85, 0.7);
   border-radius: 3px;
   color: #e2e8f0;
   font-family: ui-sans-serif, system-ui, sans-serif;
-  font-size: 10px;
-  line-height: 1.2;
+  font-size: 11px;
+  line-height: 1.15;
   white-space: nowrap;
   pointer-events: none;
   user-select: none;
 }
 
 .scene-label strong {
-  font-weight: 700;
+  font-weight: 600;
 }
 
-.scene-label span {
-  color: #94a3b8;
+.status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.status-word {
+  color: #cbd5e1;
   font-size: 9px;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.machine-label.status-running {
-  border-color: #16a34a;
-}
-
-.machine-label.status-starved {
-  border-color: #d97706;
-}
-
-.machine-label.status-blocked {
-  border-color: #dc2626;
+  letter-spacing: 0.03em;
 }
 
 .machine-label.status-unpowered,
 .machine-label.status-disabled {
-  border-color: #475569;
   opacity: 0.85;
 }
 
 .bridge-label {
-  border-color: #64748b;
-}
-
-.bridge-label.bridge-closed {
   border-color: #ef4444;
   color: #fecaca;
+}
+
+.bridge-seconds {
+  color: #fca5a5;
+  font-size: 10px;
+  white-space: nowrap;
 }
 
 .export-burst {
@@ -603,4 +600,120 @@ body,
   text-shadow: 0 1px 3px #000;
   pointer-events: none;
   user-select: none;
+}
+
+.commit-banner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(620px, calc(100% - 24px));
+  padding: 8px 12px;
+  background: rgba(6, 18, 30, 0.94);
+  border: 1px solid #22c55e;
+  border-radius: 7px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  color: #e2e8f0;
+  z-index: 5;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.commit-banner-title {
+  color: #86efac;
+  font-weight: 800;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+}
+
+.commit-banner-diagnosis {
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.commit-banner-tags {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.commit-banner-tags .tag {
+  margin-left: 0;
+  text-transform: lowercase;
+}
+
+.live-chart {
+  flex: 0 0 auto;
+  height: 88px;
+  background: #0a1623;
+  border-top: 1px solid #1e3347;
+  padding: 5px 14px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.live-chart-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 10px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.live-chart-header strong {
+  color: #7dd3fc;
+  font-size: 11px;
+}
+
+.live-chart-current {
+  color: #e2e8f0;
+}
+
+.live-chart-reference {
+  color: #cbd5e1;
+}
+
+.dash-key {
+  display: inline-block;
+  width: 18px;
+  height: 0;
+  border-top: 1px dashed #94a3b8;
+  vertical-align: middle;
+  margin-right: 3px;
+}
+
+.live-chart-keys {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.marker-key {
+  display: inline-block;
+  width: 2px;
+  height: 9px;
+  margin-left: 6px;
+}
+
+.marker-command {
+  background: #ef4444;
+}
+
+.marker-commit {
+  background: #22c55e;
+}
+
+.live-chart-svg {
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: block;
+  background: #08131f;
+  border-radius: 3px;
 }

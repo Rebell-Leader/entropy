@@ -51,6 +51,10 @@ const STATUS_COLORS: Record<string, string> = {
   disabled: '#334155',
 };
 
+export const SCENE_PITCH_DEGREES = 55;
+export const SCENE_MARGIN = 0.05;
+export const SCENE_CAMERA_DISTANCE = 45;
+
 export const ITEM_ORDER: Item[] = [
   'iron_ore',
   'copper_ore',
@@ -93,9 +97,41 @@ export function entityDisplayName(kind: 'crossing' | 'machine', id: string): str
   return kind === 'crossing' ? crossingDisplayName(id) : machineDisplayName(id);
 }
 
+export function machineStatusWord(status: string): string | null {
+  return status === 'running' ? null : status;
+}
+
 export function gridToWorld(scenario: Scenario, x: number, y: number): [number, number] {
   void scenario;
   return [x, y];
+}
+
+export function sceneCameraPosition(
+  targetX = 16,
+  targetZ = 12,
+  pitchDegrees = SCENE_PITCH_DEGREES,
+  distance = SCENE_CAMERA_DISTANCE,
+): [number, number, number] {
+  const pitch = (pitchDegrees * Math.PI) / 180;
+  const horizontal = distance * Math.cos(pitch);
+  const height = distance * Math.sin(pitch);
+  return [targetX, height, targetZ + horizontal];
+}
+
+export function sceneCameraZoom(
+  canvasWidth: number,
+  canvasHeight: number,
+  mapWidth = 32,
+  mapHeight = 24,
+  pitchDegrees = SCENE_PITCH_DEGREES,
+  margin = SCENE_MARGIN,
+): number {
+  const pitch = (pitchDegrees * Math.PI) / 180;
+  const projectedHeight = mapHeight * Math.sin(pitch);
+  const usable = 1 - margin * 2;
+  const fitWidth = (canvasWidth * usable) / Math.max(1, mapWidth);
+  const fitHeight = (canvasHeight * usable) / Math.max(1, projectedHeight);
+  return Math.max(0.001, Math.min(fitWidth, fitHeight));
 }
 
 function nodePosition(scenario: Scenario, nodeId: string): { x: number; z: number } | null {

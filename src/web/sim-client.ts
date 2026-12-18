@@ -8,6 +8,7 @@ import {
   registerClientController,
 } from './controller-registry';
 import { effectsExpired } from './effects';
+import { createChartTracker, type ChartTracker } from './live-chart';
 import { appendRunLog, resetRunLog } from './run-log';
 import { useUiStore, type SimSpeed } from './store';
 
@@ -22,6 +23,7 @@ let lastUpdateAt = 0;
 let lastCheckpointTick = -1;
 let lastActualCandidateId: string | null = null;
 let unsubscribe: (() => void) | null = null;
+let chartTracker: ChartTracker | null = null;
 
 function appendCheckpointIfNeeded(state: WorldState): void {
   if (state.tick % 100 !== 0 || state.tick === lastCheckpointTick) return;
@@ -62,6 +64,9 @@ export async function startClientSim(options: StartClientSimOptions = {}): Promi
     lastUpdateAt = performance.now();
     useUiStore.getState().setTick(state.tick);
     useUiStore.getState().updateForecastActual(state.tick, state.exports);
+    if (chartTracker !== null && chartTracker.recordState(state)) {
+      useUiStore.getState().setChartData(chartTracker.snapshot());
+    }
     appendCheckpointIfNeeded(state);
     if (previousState !== null && effectsExpired(previousState, state)) {
       const listeners = effectExpiredListeners.slice();
@@ -90,6 +95,8 @@ export async function startClientSim(options: StartClientSimOptions = {}): Promi
   latest = await h.snapshot();
   previous = latest;
   lastUpdateAt = performance.now();
+  chartTracker = createChartTracker(latest);
+  useUiStore.getState().setChartData(chartTracker.snapshot());
   useUiStore.getState().setTick(latest.tick);
   useUiStore.getState().setSpeed(speed);
   appendCheckpointIfNeeded(latest);
@@ -111,7 +118,22 @@ export function stopClientSim(): void {
   lastUpdateAt = 0;
   lastCheckpointTick = -1;
   lastActualCandidateId = null;
+  chartTracker = null;
   useUiStore.getState().reset();
+}
+
+export function recordChartCommand(tick: number): void {
+  if (chartTracker === null) return;
+  if (chartTracker.addMarker(tick, 'command')) {
+    useUiStore.getState().setChartData(chartTracker.snapshot());
+  }
+}
+
+export function recordChartCommit(tick: number): void {
+  if (chartTracker === null) return;
+  if (chartTracker.addMarker(tick, 'commit')) {
+    useUiStore.getState().setChartData(chartTracker.snapshot());
+  }
 }
 
 export function onEffectExpired(listener: EffectExpiredListener): () => void {

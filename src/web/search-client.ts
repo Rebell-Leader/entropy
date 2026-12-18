@@ -9,11 +9,12 @@ import {
 } from '../search';
 import { registerClientController, resolveClientIncumbent } from './controller-registry';
 import { congestionSource } from './fixtures';
+import { FORECAST_HORIZON } from './interventions';
 import { appendRunLog } from './run-log';
-import { getClientHost, getClientScenario } from './sim-client';
+import { getClientHost, getClientScenario, recordChartCommit } from './sim-client';
 import { useUiStore } from './store';
 
-export const SEARCH_HORIZON = 2400;
+export const SEARCH_HORIZON = FORECAST_HORIZON;
 export const SEARCH_MAX_GENERATIONS = 5;
 export const SEARCH_PROVIDER_CALLS = 3;
 export const SEARCH_MUTATIONS = 8;
@@ -91,7 +92,20 @@ function handleSearchLog(record: SearchLogRecord): void {
       const acceptedAt = store.lastCommandAt ?? store.searchStartedAt ?? performance.now();
       store.setTimeToFix(Math.max(0, (performance.now() - acceptedAt) / 1000));
     }
+    const candidate = store.candidates.find((entry) => entry.id === record.candidateId);
+    store.showCommitBanner({
+      candidateId: record.candidateId,
+      origin: candidate?.origin ?? 'model',
+      diagnosis: candidate?.diagnosis ?? null,
+      providerLabel: store.providerLabel,
+      committedAt: performance.now(),
+    });
+    recordChartCommit(record.tick);
   }
+}
+
+export function providerFooterHint(providerLabel: string): string {
+  return `factory runs live · provider: ${providerLabel}`;
 }
 
 export async function triggerClientSearch(): Promise<void> {

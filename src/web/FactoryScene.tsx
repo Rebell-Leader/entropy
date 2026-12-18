@@ -12,6 +12,9 @@ import {
   machineDisplayName,
   machineKindColor,
   machineStatusColor,
+  machineStatusWord,
+  sceneCameraPosition,
+  sceneCameraZoom,
   unitHeading,
 } from './scene-utils';
 import { getClientScenario, getSimInterpolation, getSimState } from './sim-client';
@@ -110,25 +113,11 @@ function CameraRig(): null {
     orthographic.right = size.width / 2;
     orthographic.top = size.height / 2;
     orthographic.bottom = -size.height / 2;
-    orthographic.position.set(46, 34, 42);
+    const [x, y, z] = sceneCameraPosition();
+    orthographic.position.set(x, y, z);
     orthographic.up.set(0, 1, 0);
     orthographic.lookAt(MAP_CENTER[0], MAP_CENTER[1], MAP_CENTER[2]);
-    const right = new THREE.Vector3(1, 0, -1).normalize();
-    const corners = [
-      new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(32, 0, 0),
-      new THREE.Vector3(0, 0, 24),
-      new THREE.Vector3(32, 0, 24),
-    ];
-    let min = Number.POSITIVE_INFINITY;
-    let max = Number.NEGATIVE_INFINITY;
-    for (const corner of corners) {
-      const projected = corner.dot(right);
-      min = Math.min(min, projected);
-      max = Math.max(max, projected);
-    }
-    const worldWidth = Math.max(1, max - min);
-    orthographic.zoom = (size.width * 0.9) / worldWidth;
+    orthographic.zoom = sceneCameraZoom(size.width, size.height);
     orthographic.near = 0.1;
     orthographic.far = 300;
     orthographic.updateProjectionMatrix();
@@ -137,11 +126,12 @@ function CameraRig(): null {
 }
 
 export function FactoryScene(): React.ReactElement {
+  const [cameraX, cameraY, cameraZ] = sceneCameraPosition();
   return (
     <Canvas
       orthographic
       dpr={[1, 2]}
-      camera={{ position: [46, 34, 42], zoom: 18, near: 0.1, far: 300 }}
+      camera={{ position: [cameraX, cameraY, cameraZ], zoom: 18, near: 0.1, far: 300 }}
       onCreated={({ camera }) => {
         camera.lookAt(MAP_CENTER[0], MAP_CENTER[1], MAP_CENTER[2]);
       }}
@@ -284,12 +274,14 @@ function SceneContent(): React.ReactElement {
                 <meshBasicMaterial color="#fbbf24" wireframe />
               </mesh>
             ) : null}
-            <Html position={[0, 0.75, 0]} center pointerEvents="none" zIndexRange={[10, 0]}>
-              <div className={`scene-label bridge-label ${open ? '' : 'bridge-closed'}`}>
-                <strong>{crossingDisplayName(bridge.id)}</strong>
-                {!open ? <span>{secondsLeft}s left</span> : null}
-              </div>
-            </Html>
+            {!open ? (
+              <Html position={[0, 0.75, 0]} center pointerEvents="none" zIndexRange={[10, 0]}>
+                <div className="scene-label bridge-label bridge-closed">
+                  <strong>{crossingDisplayName(bridge.id)}</strong>
+                  <span className="bridge-seconds">{secondsLeft}s left</span>
+                </div>
+              </Html>
+            ) : null}
           </group>
         );
       })}
@@ -378,8 +370,15 @@ function SceneContent(): React.ReactElement {
             ) : null}
             <Html position={[0, 2.05, 0]} center pointerEvents="none" zIndexRange={[10, 0]}>
               <div className={`scene-label machine-label status-${status}`}>
+                <span
+                  className="status-dot"
+                  style={{ backgroundColor: lightColor }}
+                  aria-hidden="true"
+                />
                 <strong>{machineDisplayName(def.id)}</strong>
-                <span>{status}</span>
+                {machineStatusWord(status) !== null ? (
+                  <span className="status-word">{status}</span>
+                ) : null}
               </div>
             </Html>
           </group>
@@ -423,7 +422,7 @@ const Haulers = memo(function Haulers(): React.ReactElement {
       bodyMesh.setMatrixAt(i, dummy.matrix);
 
       if (unit.cargo !== null) {
-        dummy.position.set(position.x, 0.78, position.z);
+        dummy.position.set(position.x, 0.85, position.z);
         dummy.rotation.set(0, heading, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
@@ -431,7 +430,7 @@ const Haulers = memo(function Haulers(): React.ReactElement {
         color.set(itemColor(unit.cargo.item));
         cargoMesh.setColorAt(i, color);
       } else {
-        dummy.position.set(position.x, 0.78, position.z);
+        dummy.position.set(position.x, 0.85, position.z);
         dummy.rotation.set(0, heading, 0);
         dummy.scale.set(0, 0, 0);
         dummy.updateMatrix();
@@ -448,12 +447,12 @@ const Haulers = memo(function Haulers(): React.ReactElement {
   return (
     <>
       <instancedMesh ref={bodyRef} args={[undefined, undefined, MAX_HAULERS]} frustumCulled={false}>
-        <boxGeometry args={[0.7, 0.5, 0.9]} />
-        <meshStandardMaterial color="#f8fafc" roughness={0.4} metalness={0.1} />
+        <boxGeometry args={[1.0, 0.6, 1.3]} />
+        <meshStandardMaterial color="#f8fafc" roughness={0.35} metalness={0.1} />
       </instancedMesh>
       <instancedMesh ref={cargoRef} args={[undefined, undefined, MAX_HAULERS]} frustumCulled={false}>
-        <boxGeometry args={[0.5, 0.35, 0.5]} />
-        <meshStandardMaterial vertexColors roughness={0.45} metalness={0.1} />
+        <boxGeometry args={[0.75, 0.5, 0.75]} />
+        <meshStandardMaterial vertexColors roughness={0.4} metalness={0.1} />
       </instancedMesh>
     </>
   );

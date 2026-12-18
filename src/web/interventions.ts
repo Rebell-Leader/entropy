@@ -3,7 +3,7 @@ import { LocalRolloutHost } from '../hosts/LocalRolloutHost';
 import { applyCommand, defaultSettings, fork } from '../sim';
 import { entityDisplayName } from './scene-utils';
 
-export const FORECAST_HORIZON = 1200;
+export const FORECAST_HORIZON = 2400;
 
 export interface SelectedEntity {
   kind: 'crossing' | 'machine';
