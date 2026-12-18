@@ -45,9 +45,9 @@ describe('server limits (WP4 step 5)', () => {
     expect(limits.canSpend(day + 24 * 60 * 60 * 1000)).toBe(true);
   });
 
-  it('falls back to fixture with a rate_limit flag after 30 calls per IP', async () => {
+  it('falls back to fixture with a rate_limit flag after 30 calls per IP when TRUST_PROXY=1', async () => {
     const now = 2_000_000;
-    const app = createApp({ env: {}, now: () => now });
+    const app = createApp({ env: { TRUST_PROXY: '1' }, now: () => now });
     for (let i = 0; i < 30; i++) {
       const response = await post(app, '3.3.3.3');
       expect(response.status).toBe(200);
@@ -69,6 +69,16 @@ describe('server limits (WP4 step 5)', () => {
     const otherIp = await post(app, '4.4.4.4');
     const otherJson = (await otherIp.json()) as { fallback: string | null };
     expect(otherJson.fallback).toBeNull();
+  });
+
+  it('ignores x-forwarded-for unless TRUST_PROXY=1', async () => {
+    const app = createApp({ env: {}, now: () => 3_000_000 });
+    for (let i = 0; i < 30; i++) {
+      expect((await post(app, '6.6.6.6')).status).toBe(200);
+    }
+    const spoofed = await post(app, '7.7.7.7');
+    const json = (await spoofed.json()) as { fallback: string | null };
+    expect(json.fallback).toBe('rate_limit');
   });
 
   it('falls back to fixture with a budget flag when the daily budget is gone, without leaking the key', async () => {

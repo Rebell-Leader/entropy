@@ -12,7 +12,7 @@ export interface Limits {
 
 const DEFAULT_RATE_LIMIT = 30;
 const DEFAULT_RATE_WINDOW_MS = 5 * 60 * 1000;
-const DEFAULT_DAILY_TOKEN_BUDGET = 100_000;
+const DEFAULT_DAILY_TOKEN_BUDGET = 3_191_400;
 
 /** In-memory per-IP sliding-window limit and daily token budget. */
 export function createLimits(options: LimitsOptions = {}): Limits {

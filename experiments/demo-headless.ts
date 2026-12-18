@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { serve } from '@hono/node-server';
 import type {
   Controller,
   Envelope,
@@ -6,10 +7,11 @@ import type {
   SimHost,
   WorldState,
 } from '../src/contracts';
-import { NodeRolloutHost } from '../src/hosts';
-import { runSearchLoop } from '../src/search';
+import { HttpProvider, NodeRolloutHost } from '../src/hosts';
+import { runSearchLoop, type SearchLogRecord } from '../src/search';
 import { buildSplitRiverWarmStart, splitRiverScenario } from '../src/scenarios/split-river';
 import { applyCommand, defaultSettings, fork, hash, tick } from '../src/sim';
+import { createApp, type ServerEnv } from '../server/app';
 import { FixtureProvider } from '../server/fixtures/provider';
 
 const HORIZON = 2400;
@@ -55,6 +57,26 @@ class HeadlessSimHost implements SimHost {
   emit(): void {
     for (const listener of this.listeners) listener(fork(this.world));
   }
+}
+
+const live = process.argv.includes('--live');
+const commandStart = performance.now();
+let liveServer: ReturnType<typeof serve> | null = null;
+let liveBaseUrl = '';
+if (live) {
+  if (existsSync('.env') && typeof process.loadEnvFile === 'function') {
+    process.loadEnvFile('.env');
+  }
+  const env = {
+    ...process.env,
+    PROVIDER_DEFAULT: 'live',
+    DAILY_TOKEN_BUDGET: process.env.DAILY_TOKEN_BUDGET ?? '1000000',
+  } as ServerEnv;
+  const app = createApp({ env });
+  const port = await new Promise<number>((resolve) => {
+    liveServer = serve({ fetch: app.fetch, port: 0 }, (info) => resolve(info.port));
+  });
+  liveBaseUrl = `http://127.0.0.1:${port}`;
 }
 
 const world = fork(buildSplitRiverWarmStart(1));
@@ -104,16 +126,25 @@ if (!incumbentBaseline.ok) {
 }
 
 const congestionSource = readFileSync(new URL('congestion.js', CONTROLLER_DIR), 'utf8');
+const commitWallTimes: number[] = [];
+const onLog = live
+  ? (record: SearchLogRecord): void => {
+      if (record.type === 'controller.commit') {
+        commitWallTimes.push((performance.now() - commandStart) / 1000);
+      }
+    }
+  : undefined;
 const result = await runSearchLoop({
   scenario: splitRiverScenario,
   simHost: host,
   rolloutHost,
-  provider: new FixtureProvider({ delayMs: 5 }),
+  provider: live ? new HttpProvider({ baseUrl: liveBaseUrl, id: 'live' }) : new FixtureProvider({ delayMs: 5 }),
   heuristic: { kind: 'code', code: congestionSource },
   horizon: HORIZON,
-  maxGenerations: 2,
+  maxGenerations: live ? 3 : 2,
   providerCalls: 3,
-  mutations: 2,
+  mutations: live ? 8 : 2,
+  onLog,
 });
 
 console.log('ENTROPY headless demo · Split River Works · seed 1');
@@ -152,9 +183,12 @@ console.log('');
 console.log(`result: ${result.status} · improvements=${result.improvements} generations=${result.generations}`);
 if (result.commits.length > 0) {
   console.log('commits:');
-  for (const commit of result.commits) {
+  for (let i = 0; i < result.commits.length; i++) {
+    const commit = result.commits[i]!;
+    const wall = commitWallTimes[i];
+    const wallPrefix = wall === undefined ? '' : `[+${wall.toFixed(2)}s] `;
     console.log(
-      `  [tick ${commit.tick}] commit candidate=${commit.candidateId} controller=${commit.controllerId} (expectedRevision=${commit.envelope.expectedRevision})`,
+      `  ${wallPrefix}[tick ${commit.tick}] commit candidate=${commit.candidateId} controller=${commit.controllerId} (expectedRevision=${commit.envelope.expectedRevision})`,
     );
     console.log(
       `    confirm winner=+${commit.confirm.winner.exports} incumbent=+${commit.confirm.incumbent.exports}`,
@@ -165,9 +199,19 @@ if (result.commits.length > 0) {
   console.log(
     `exports after (forecast, horizon 2400): +${finalCommit.confirm.winner.exports} winner vs +${finalCommit.confirm.incumbent.exports} incumbent; total ${exportsBeforeClosure + finalCommit.confirm.winner.exports}`,
   );
+  console.log(
+    `final forecast: +${finalCommit.confirm.winner.exports} (winner ${result.best?.id ?? 'none'}) vs congestion.js heuristic +${congestionBaseline.summary.exports}`,
+  );
 } else {
   console.log(`exports before: ${exportsBeforeClosure}; no commit; winner forecast ${winnerExports}`);
+  console.log(
+    `final forecast: +${winnerExports} vs congestion.js heuristic +${congestionBaseline.summary.exports}`,
+  );
+}
+if (live) {
+  console.log(`wall_seconds_total: ${((performance.now() - commandStart) / 1000).toFixed(2)}`);
 }
 
 rolloutHost.dispose();
 host.dispose();
+if (liveServer !== null) liveServer.close();

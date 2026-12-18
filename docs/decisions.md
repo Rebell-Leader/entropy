@@ -203,3 +203,63 @@ exports after (forecast, horizon 2400): +54 winner vs +45 incumbent; total 96
 - Attempt 1 (`max_tokens` 4,000, original prompt): **3/20 passed (15.0%)**; 17 failures, all `no_code`; served models: `deepseek-v4p1-flash-1214-ultrafast` 17, `glm-5p3` 3. Diagnosis: the reasoning model spent all 4,000 completion tokens before emitting a code block.
 - Prompt/parameter changes: shortened the 15-rule contract, added `backup_guard.js` as a third example, added “keep reasoning brief”; raised model-call `max_tokens` 4,000 → 8,000; kept K=3 (probe showed 0 throttled 429s); prompt ~2,136 tokens. Snapshot updated.
 - Attempt 2 (same 20-proposal run): **20/20 passed (100.0%)**; rejections by rule X2–X8 all 0; served models: `deepseek-v4p1-flash-1214-ultrafast` 18, `glm-5p3` 2. Gate ≥ 50% passed.
+
+## 2026-12-18 10:07 CET · WP4 quality, reasoning effort, hardening (obi)
+
+### A. Live quality run (first run, before tuning)
+
+Per-proposal JSONL written to `experiments/out/2026-12-18T09-02-39-972Z-proposals.jsonl` (fields: index, model, variant, ttftMs, latencyMs, promptTokens, completionTokens, cachedTokens, valid, rule, reason, exports).
+
+- 20 proposals, closure snapshot tick 2402, horizon 2,400, incumbent 45, `congestion.js` heuristic 54.
+- Pass rate: **20/20 (100%)**; exports valid: min **47** / median **53** / max **54**.
+- Beat incumbent (>45): **20**; reach heuristic (>=54): **2**; exceed heuristic (>54): **0**.
+- Latency: median **3547 ms**, p90 **5378 ms**; completion tokens median **1773**.
+- Per served model:
+  - `deepseek-v4p1-flash-1214-ultrafast` (16): 16/16 pass; exports 50 / 53 / 54; beat 16, reach 2, exceed 0; latency median 3456 ms, p90 5378 ms; completion median 2201.
+  - `glm-5p3` (4): 4/4 pass; exports 47 / 52 / 53; beat 4, reach 0, exceed 0; latency median 4010 ms, p90 8025 ms; completion median 548.
+- Mutation-only baseline: wall budget **10641 ms** (median latency × 3), **922** policy mutations evaluated, best exports **51**.
+
+Full loop live (`npm run demo:headless -- --live`, K=3, 3 generations, heuristic included) — first run set (default reasoning):
+
+| Run | Commits (wall seconds, candidate, confirm winner vs incumbent) | Final forecast vs heuristic | Total wall |
+|---|---|---|---|
+| 1 | +7.91 s `g1-heuristic` 54 vs 45 | 54 vs 54 | 26.28 s |
+| 2 | +7.37 s `g1-heuristic` 54 vs 45; +18.53 s `g3-model-1-0` 55 vs 54 | 55 vs 54 | 18.53 s |
+| 3 | +9.04 s `g1-heuristic` 54 vs 45 | 54 vs 54 | 24.44 s |
+
+### B. Token and latency control
+
+- From A, median completion tokens per proposal = **1773**. Tokens per disruption = K(3) × generations(3) × 1773 = **15,957**; × 200 disruptions = **3,191,400**. Updated `DAILY_TOKEN_BUDGET` default from 100,000 to **3,191,400** in `server/app.ts`, `server/limits.ts` and `.env.example`.
+- Documented reasoning control: `reasoning_effort` on `POST /v1/chat/completions` — https://docs.fireworks.ai/api-reference/post-chatcompletions (DeepSeek V4.1 accepts `low`, `medium`/`high`/`xhigh`, `max`, and `none`/false to disable thinking).
+- 10-proposal comparison (closure snapshot, horizon 2,400):
+
+| Setting | Pass | Median exports | Median latency | Median completion tokens | Exports / latency-second |
+|---|---:|---:|---:|---:|---:|
+| default (omitted) | 10/10 | 53 (A run: 53) | 3547 ms (A run) | 1773 (A run) | 14.9 |
+| `low` | 10/10 | 52.5 | 3348 ms | 2438.5 | 15.7 |
+| `none` (thinking disabled) | 10/10 | 53 | 1181 ms | 440.5 | 44.9 |
+
+- `none` gives the most exports per second of latency and far fewer tokens, so `REASONING_EFFORT=none` is now the server default (and in `.env.example`).
+- Tuned 20-proposal rerun with `reasoning_effort: none`: **19/20 passed (95.0%)**; exports min 48 / median 53 / max 55; beat incumbent 19, reach heuristic 5, exceed 2; latency median **1214 ms**, p90 **1403 ms**; completion median **414.5**; one failure `[X5] smoke test: call 1: invalid settings`; mutation-only baseline wall 3642 ms, 286 evaluated, best exports 50. JSONL: `experiments/out/2026-12-18T09-06-24-676Z-proposals.jsonl`.
+- Tuned full loop live runs (default `reasoning_effort: none`):
+
+| Run | Commits (wall seconds, candidate, confirm winner vs incumbent) | Final forecast vs heuristic | Total wall |
+|---|---|---|---|
+| 1 | +2.38 s `g1-heuristic` 54 vs 45 | 54 vs 54 | 6.96 s |
+| 2 | +2.20 s `g1-heuristic` 54 vs 45 | 54 vs 54 | 13.30 s |
+| 3 | +2.32 s `g1-heuristic` 54 vs 45 | 54 vs 54 | 6.29 s |
+
+### C. Server hardening
+
+- `parentSource` capped at 8,000 characters and required to pass `staticCheck`; rejection list capped at 3 entries of 200 characters each; invalid requests return 400.
+- Every extracted proposal is run through `staticCheck` on the server; only passing proposals are returned, failures appear as `rejected: [{ rejected: reason }]`. Static-check implementation moved to `src/contracts/static-check.ts` (search re-exports) to keep the server import boundary.
+- `clientIp` trusts `x-forwarded-for`/`x-real-ip` only when `TRUST_PROXY=1`; otherwise uses the Node connection remote address (`local` fallback in in-process tests).
+- `npm run check` green: 28 files, **299 tests**.
+
+## 2026-12-18 10:10 CET · review of WP4 (reviewer)
+
+- `npm run check` green in a second environment (296 tests).
+- Runtime path confirmed by the probe: model id `auto` answers, served by `deepseek-v4p1-flash-1214-ultrafast` (18–19 of 20) and `glm-5p3`; 1,300–1,600 tokens/s; three parallel calls without throttling.
+- Not yet measured: forecast exports of live controllers against the incumbent (45) and the heuristic (54), latency and tokens per proposal, cost against the plan. Sent through `build/STEER.md` item A.
+- Server: client-supplied `parentSource` reaches the prompt unchecked; `x-forwarded-for` trusted from any client; daily token default likely too low. Sent through items B and C.
+- Milestone "live code via auto" reached headless on Friday 09:54, planned for Saturday 14:00. The client (WP5) is now the critical path.

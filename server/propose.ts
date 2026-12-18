@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Briefing, Proposal, ProposeResult, Scenario } from '../src/contracts';
 import { splitRiverScenario } from '../src/contracts/scenario-data';
+import { staticCheck } from '../src/contracts/static-check';
 import { extractProposal } from './extract';
 import { buildSystemPrompt, buildUserPrompt, type PromptVariant } from './prompt';
 
@@ -36,8 +37,8 @@ const BriefingRequestSchema = z.strictObject({
   rejected: z
     .array(
       z.strictObject({
-        name: z.string(),
-        reason: z.string(),
+        name: z.string().max(200),
+        reason: z.string().max(200),
       }),
     )
     .max(3),
@@ -45,12 +46,39 @@ const BriefingRequestSchema = z.strictObject({
 
 export const ProposeRequestSchema = z.strictObject({
   briefing: BriefingRequestSchema,
-  parentSource: z.string().nullable().optional(),
+  parentSource: z
+    .union([
+      z
+        .string()
+        .max(8000)
+        .refine((code) => staticCheck(code).ok, { message: 'invalid parentSource' }),
+      z.null(),
+    ])
+    .optional(),
   variant: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
   n: z.int().min(1).max(3).optional(),
 });
 
 export type ProposeRequest = z.infer<typeof ProposeRequestSchema>;
+
+export interface ProposeResponse extends ProposeResult {
+  rejected: { rejected: string }[];
+  fallback: 'rate_limit' | 'budget' | null;
+}
+
+export function filterProposalsByStaticCheck(result: ProposeResult): {
+  result: ProposeResult;
+  rejected: { rejected: string }[];
+} {
+  const proposals: Proposal[] = [];
+  const rejected: { rejected: string }[] = [];
+  for (const proposal of result.proposals) {
+    const check = staticCheck(proposal.code);
+    if (check.ok) proposals.push(proposal);
+    else rejected.push({ rejected: check.reason });
+  }
+  return { result: { ...result, proposals }, rejected };
+}
 
 interface Usage {
   prompt_tokens?: number;
@@ -70,7 +98,7 @@ export function scenarioFor(id: string): Scenario | null {
 }
 
 export async function callLivePropose(
-  env: { FIREWORKS_API_KEY?: string; MODEL_RUNTIME?: string },
+  env: { FIREWORKS_API_KEY?: string; MODEL_RUNTIME?: string; REASONING_EFFORT?: string },
   request: ProposeRequest,
   signal: AbortSignal,
 ): Promise<ProposeResult> {
@@ -87,12 +115,13 @@ export async function callLivePropose(
   const n = request.n ?? 1;
   const baseVariant = request.variant ?? 1;
   const model = (env.MODEL_RUNTIME ?? 'auto').trim() || 'auto';
+  const reasoningEffort = (env.REASONING_EFFORT ?? 'none').trim();
 
   const calls: Promise<LiveCall>[] = [];
   for (let i = 0; i < n; i++) {
     const variant = (((baseVariant - 1 + i) % 3) + 1) as PromptVariant;
     const user = buildUserPrompt({ briefing, parentSource, variant });
-    calls.push(callModelStream(key, model, system, user, signal));
+    calls.push(callModelStream(key, model, system, user, reasoningEffort, signal));
   }
   const results = await Promise.all(calls);
 
@@ -142,9 +171,22 @@ async function callModelStream(
   model: string,
   system: string,
   user: string,
+  reasoningEffort: string,
   signal: AbortSignal,
 ): Promise<LiveCall> {
   const started = performance.now();
+  const requestBody: Record<string, unknown> = {
+    model,
+    stream: true,
+    stream_options: { include_usage: true },
+    temperature: TEMPERATURE,
+    max_tokens: MAX_TOKENS,
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: user },
+    ],
+  };
+  if (reasoningEffort.length > 0) requestBody.reasoning_effort = reasoningEffort;
   const response = await fetch(ENDPOINT, {
     method: 'POST',
     signal,
@@ -152,17 +194,7 @@ async function callModelStream(
       Authorization: `Bearer ${key}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({
-      model,
-      stream: true,
-      stream_options: { include_usage: true },
-      temperature: TEMPERATURE,
-      max_tokens: MAX_TOKENS,
-      messages: [
-        { role: 'system', content: system },
-        { role: 'user', content: user },
-      ],
-    }),
+    body: JSON.stringify(requestBody),
   });
   if (!response.ok) throw new Error(`model status ${response.status}`);
   const reader = response.body?.getReader();

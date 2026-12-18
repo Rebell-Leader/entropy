@@ -1,14 +1,34 @@
-import { existsSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { serve } from '@hono/node-server';
-import type { Briefing, Controller, Policy, Proposal, Scenario, WorldState } from '../src/contracts';
-import { HttpProvider, NodeRolloutHost } from '../src/hosts';
+import type { Briefing, Controller, Policy, Proposal, ProposeResult, Scenario, WorldState } from '../src/contracts';
+import { HttpProvider, LocalRolloutHost, NodeRolloutHost } from '../src/hosts';
+import { mutatePolicy } from '../src/search';
 import { buildSplitRiverWarmStart, splitRiverScenario } from '../src/scenarios/split-river';
 import { applyCommand, defaultSettings, fork, observe, tick } from '../src/sim';
 import { createApp, type ServerEnv } from '../server/app';
 
 const HORIZON = 2400;
-const TOTAL_PROPOSALS = 20;
 const PHYSICS = { aetherite: null };
+
+type ProposeResponse = ProposeResult & {
+  rejected?: { rejected: string }[];
+  fallback?: string | null;
+};
+
+interface ProposalRecord {
+  index: number;
+  model: string;
+  variant: number;
+  ttftMs: number;
+  latencyMs: number;
+  promptTokens: number;
+  completionTokens: number;
+  cachedTokens: number;
+  valid: boolean;
+  rule: string | null;
+  reason: string | null;
+  exports: number | null;
+}
 
 function loadEnv(): ServerEnv {
   if (existsSync('.env') && typeof process.loadEnvFile === 'function') {
@@ -81,8 +101,54 @@ function classifyReason(reason: string): string {
   return 'other';
 }
 
+function median(values: number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = values.slice().sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return sorted[mid]!;
+  return (sorted[mid - 1]! + sorted[mid]!) / 2;
+}
+
+function p90(values: number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = values.slice().sort((a, b) => a - b);
+  const index = Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * 0.9) - 1));
+  return sorted[index]!;
+}
+
+function formatExports(records: ProposalRecord[]): string {
+  const values = records.filter((record) => record.exports !== null).map((record) => record.exports!);
+  if (values.length === 0) return 'min=- median=- max=-';
+  return `min=${Math.min(...values)} median=${median(values)} max=${Math.max(...values)}`;
+}
+
+function summaryLine(
+  label: string,
+  records: ProposalRecord[],
+  incumbentExports: number,
+  heuristicExports: number,
+): string {
+  const valid = records.filter((record) => record.valid);
+  const exports = valid.map((record) => record.exports!);
+  const beat = exports.filter((value) => value > incumbentExports).length;
+  const reach = exports.filter((value) => value >= heuristicExports).length;
+  const exceed = exports.filter((value) => value > heuristicExports).length;
+  return [
+    `${label}:`,
+    `  total=${records.length} passed=${valid.length} (${((valid.length / Math.max(1, records.length)) * 100).toFixed(1)}%)`,
+    `  exports ${formatExports(valid)}`,
+    `  beat incumbent(>${incumbentExports})=${beat} reach heuristic(>=${heuristicExports})=${reach} exceed(>${heuristicExports})=${exceed}`,
+    `  latency_ms median=${median(records.map((record) => record.latencyMs))} p90=${p90(records.map((record) => record.latencyMs))}`,
+    `  completion_tokens median=${median(records.map((record) => record.completionTokens))}`,
+  ].join('\n');
+}
+
 async function main(): Promise<void> {
   const env = loadEnv();
+  const envCount = Number.parseInt(process.env.EXP_PROPOSALS ?? '', 10);
+  const totalProposals =
+    Number.isInteger(envCount) && envCount > 0 ? envCount : 20;
+  const skipMutation = process.env.EXP_SKIP_MUTATION === '1';
   const app = createApp({ env });
   let server: ReturnType<typeof serve> | null = null;
   const port = await new Promise<number>((resolve) => {
@@ -114,11 +180,24 @@ async function main(): Promise<void> {
   const snapshot = fork(closed);
 
   const incumbentOutcome = await rolloutHost.evaluate({
-    snapshot,
+    snapshot: fork(snapshot),
     controller: incumbentController,
     horizon: HORIZON,
   });
   if (!incumbentOutcome.ok) throw new Error(`incumbent rejected: ${incumbentOutcome.reason}`);
+  const incumbentExports = incumbentOutcome.summary.exports;
+
+  const congestionSource = readFileSync(
+    new URL('../server/fixtures/controllers/congestion.js', import.meta.url),
+    'utf8',
+  );
+  const heuristicOutcome = await rolloutHost.evaluate({
+    snapshot: fork(snapshot),
+    controller: { kind: 'code', code: congestionSource },
+    horizon: HORIZON,
+  });
+  if (!heuristicOutcome.ok) throw new Error(`heuristic rejected: ${heuristicOutcome.reason}`);
+  const heuristicExports = heuristicOutcome.summary.exports;
 
   const briefing: Briefing = {
     scenarioId: scenario.id,
@@ -136,101 +215,215 @@ async function main(): Promise<void> {
     rejected: [],
   };
 
-  interface Slot {
-    model: string;
-    proposal: Proposal | null;
+  interface CallResult {
+    index: number;
+    variant: number;
+    result: ProposeResponse | null;
     error: string | null;
   }
-  const slots: Slot[] = [];
+  const calls: CallResult[] = [];
   const signal = new AbortController().signal;
-  for (let start = 0; start < TOTAL_PROPOSALS; start += 3) {
-    const batchSize = Math.min(3, TOTAL_PROPOSALS - start);
-    const calls = await Promise.all(
-      Array.from({ length: batchSize }, async () => {
+  for (let start = 0; start < totalProposals; start += 3) {
+    const batchSize = Math.min(3, totalProposals - start);
+    const batch = await Promise.all(
+      Array.from({ length: batchSize }, async (_, offset) => {
+        const index = start + offset;
+        const variant = ((index % 3) + 1) as 1 | 2 | 3;
         try {
-          const result = await provider.propose(briefing, 1, signal);
-          return { result, error: null as string | null };
+          const result = (await provider.propose(briefing, 1, signal)) as ProposeResponse;
+          return { index, variant, result, error: null as string | null };
         } catch (error) {
-          return { result: null, error: error instanceof Error ? error.message : String(error) };
+          return {
+            index,
+            variant,
+            result: null,
+            error: error instanceof Error ? error.message : String(error),
+          };
         }
       }),
     );
-    for (const call of calls) {
-      if (call.result === null) {
-        slots.push({ model: 'error', proposal: null, error: `http_error: ${call.error}` });
-        continue;
-      }
-      const proposals = call.result.proposals;
-      if (proposals.length === 0) {
-        slots.push({ model: call.result.model, proposal: null, error: 'no_code' });
-      } else {
-        for (const proposal of proposals) {
-          slots.push({ model: call.result.model, proposal, error: null });
-        }
-      }
-    }
+    calls.push(...batch);
   }
-  while (slots.length < TOTAL_PROPOSALS) {
-    slots.push({ model: 'missing', proposal: null, error: 'no_code' });
-  }
-  const evaluatedSlots = slots.slice(0, TOTAL_PROPOSALS);
 
+  const records: ProposalRecord[] = [];
+  let proposalIndex = 0;
   const failures: { index: number; rule: string; reason: string }[] = [];
-  const modelCounts: Record<string, number> = {};
-  const ruleFailures: Record<string, number> = {
-    X2: 0,
-    X3: 0,
-    X4: 0,
-    X5: 0,
-    X6: 0,
-    X7: 0,
-    X8: 0,
-    no_code: 0,
-    'http/worker': 0,
-    other: 0,
+
+  const pushRecord = (record: ProposalRecord): void => {
+    records.push(record);
+    if (!record.valid) {
+      failures.push({
+        index: record.index,
+        rule: record.rule ?? 'other',
+        reason: record.reason ?? 'unknown',
+      });
+    }
   };
-  let passed = 0;
-  for (let i = 0; i < evaluatedSlots.length; i++) {
-    const slot = evaluatedSlots[i]!;
-    modelCounts[slot.model] = (modelCounts[slot.model] ?? 0) + 1;
-    if (slot.proposal === null) {
-      const reason = slot.error ?? 'no_code';
-      const rule = classifyReason(reason);
-      ruleFailures[rule] = (ruleFailures[rule] ?? 0) + 1;
-      failures.push({ index: i + 1, rule, reason });
+
+  for (const call of calls) {
+    if (call.result === null) {
+      proposalIndex += 1;
+      pushRecord({
+        index: proposalIndex,
+        model: 'error',
+        variant: call.variant,
+        ttftMs: 0,
+        latencyMs: 0,
+        promptTokens: 0,
+        completionTokens: 0,
+        cachedTokens: 0,
+        valid: false,
+        rule: 'http/worker',
+        reason: `http_error: ${call.error}`,
+        exports: null,
+      });
       continue;
     }
-    const outcome = await rolloutHost.evaluate({
-      snapshot: fork(snapshot),
-      controller: { kind: 'code', code: slot.proposal.code },
-      horizon: HORIZON,
-    });
-    if (outcome.ok) {
-      passed += 1;
-    } else {
-      const rule = classifyReason(outcome.reason);
-      ruleFailures[rule] = (ruleFailures[rule] ?? 0) + 1;
-      failures.push({ index: i + 1, rule, reason: outcome.reason });
+    const result = call.result;
+    const rejected = result.rejected ?? [];
+    if (result.proposals.length === 0 && rejected.length === 0) {
+      proposalIndex += 1;
+      pushRecord({
+        index: proposalIndex,
+        model: result.model,
+        variant: call.variant,
+        ttftMs: result.ttftMs,
+        latencyMs: result.latencyMs,
+        promptTokens: result.usage.prompt,
+        completionTokens: result.usage.completion,
+        cachedTokens: result.usage.cached,
+        valid: false,
+        rule: 'no_code',
+        reason: 'no_code',
+        exports: null,
+      });
+      continue;
+    }
+    for (const rejectedEntry of rejected) {
+      proposalIndex += 1;
+      const rule = classifyReason(rejectedEntry.rejected);
+      pushRecord({
+        index: proposalIndex,
+        model: result.model,
+        variant: call.variant,
+        ttftMs: result.ttftMs,
+        latencyMs: result.latencyMs,
+        promptTokens: result.usage.prompt,
+        completionTokens: result.usage.completion,
+        cachedTokens: result.usage.cached,
+        valid: false,
+        rule,
+        reason: rejectedEntry.rejected,
+        exports: null,
+      });
+    }
+    for (const proposal of result.proposals as Proposal[]) {
+      proposalIndex += 1;
+      const outcome = await rolloutHost.evaluate({
+        snapshot: fork(snapshot),
+        controller: { kind: 'code', code: proposal.code },
+        horizon: HORIZON,
+      });
+      if (outcome.ok) {
+        pushRecord({
+          index: proposalIndex,
+          model: result.model,
+          variant: call.variant,
+          ttftMs: result.ttftMs,
+          latencyMs: result.latencyMs,
+          promptTokens: result.usage.prompt,
+          completionTokens: result.usage.completion,
+          cachedTokens: result.usage.cached,
+          valid: true,
+          rule: null,
+          reason: null,
+          exports: outcome.summary.exports,
+        });
+      } else {
+        const rule = classifyReason(outcome.reason);
+        pushRecord({
+          index: proposalIndex,
+          model: result.model,
+          variant: call.variant,
+          ttftMs: result.ttftMs,
+          latencyMs: result.latencyMs,
+          promptTokens: result.usage.prompt,
+          completionTokens: result.usage.completion,
+          cachedTokens: result.usage.cached,
+          valid: false,
+          rule,
+          reason: outcome.reason,
+          exports: null,
+        });
+      }
     }
   }
 
-  console.log(`WP4 live proposal gate: ${TOTAL_PROPOSALS} proposals, horizon ${HORIZON}`);
-  console.log(
-    `passed X2-X8: ${passed}/${TOTAL_PROPOSALS} (${((passed / TOTAL_PROPOSALS) * 100).toFixed(1)}%)`,
-  );
+  const outDir = 'experiments/out';
+  mkdirSync(outDir, { recursive: true });
+  const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const jsonlPath = `${outDir}/${timestamp}-proposals.jsonl`;
+  for (const record of records) {
+    appendFileSync(jsonlPath, JSON.stringify(record) + '\n', 'utf8');
+  }
+
+  console.log(`WP4 live quality run: ${totalProposals} proposals, horizon ${HORIZON}`);
+  console.log(`snapshot tick=${snapshot.tick} incumbent=${incumbentExports} heuristic=${heuristicExports}`);
+  console.log(`jsonl: ${jsonlPath}`);
+  console.log(summaryLine('overall', records, incumbentExports, heuristicExports));
+  const ruleFailures: Record<string, number> = {};
+  for (const failure of failures) {
+    ruleFailures[failure.rule] = (ruleFailures[failure.rule] ?? 0) + 1;
+  }
   console.log('rejections by rule:');
-  for (const rule of Object.keys(ruleFailures)) {
+  for (const rule of Object.keys(ruleFailures).sort()) {
     console.log(`  ${rule.padEnd(11)} ${ruleFailures[rule]}`);
   }
-  console.log('served models:');
-  for (const model of Object.keys(modelCounts).sort()) {
-    console.log(`  ${model}: ${modelCounts[model]}`);
+  const models = Array.from(new Set(records.map((record) => record.model))).sort();
+  for (const model of models) {
+    console.log(
+      summaryLine(
+        `model ${model}`,
+        records.filter((record) => record.model === model),
+        incumbentExports,
+        heuristicExports,
+      ),
+    );
   }
   if (failures.length > 0) {
     console.log('failed proposals:');
     for (const failure of failures) {
       console.log(`  #${failure.index} [${failure.rule}] ${failure.reason}`);
     }
+  }
+
+  if (!skipMutation) {
+    const medianLatencyMs = median(records.map((record) => record.latencyMs));
+    const mutationBudgetMs = medianLatencyMs * 3;
+    const localRollout = new LocalRolloutHost(scenario);
+    const incumbentPolicy = (incumbentController as { kind: 'policy'; policy: Policy }).policy;
+    let bestPolicy = structuredClone(incumbentPolicy);
+    let bestExports = incumbentExports;
+    let evaluatedMutations = 0;
+    let seed = 1;
+    const mutationStart = performance.now();
+    while (performance.now() - mutationStart < mutationBudgetMs) {
+      const policy = mutatePolicy(bestPolicy, scenario, seed++);
+      const outcome = await localRollout.evaluate({
+        snapshot: fork(snapshot),
+        controller: { kind: 'policy', policy },
+        horizon: HORIZON,
+      });
+      evaluatedMutations += 1;
+      if (outcome.ok && outcome.summary.exports > bestExports) {
+        bestExports = outcome.summary.exports;
+        bestPolicy = policy;
+      }
+    }
+    localRollout.dispose();
+    console.log(
+      `mutation-only baseline: wall_ms=${Math.round(mutationBudgetMs)} evaluated=${evaluatedMutations} best_exports=${bestExports}`,
+    );
   }
 
   rolloutHost.dispose();

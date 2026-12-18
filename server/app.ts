@@ -6,6 +6,7 @@ import { FixtureProvider } from './fixtures/provider';
 import { createLimits } from './limits';
 import {
   callLivePropose,
+  filterProposalsByStaticCheck,
   MAX_BODY_BYTES,
   ProposeRequestSchema,
   scenarioFor,
@@ -16,8 +17,10 @@ export type ProviderMode = 'fixture' | 'live';
 export interface ServerEnv {
   FIREWORKS_API_KEY?: string;
   MODEL_RUNTIME?: string;
+  REASONING_EFFORT?: string;
   DAILY_TOKEN_BUDGET?: string;
   PROVIDER_DEFAULT?: string;
+  TRUST_PROXY?: string;
   PORT?: string;
 }
 
@@ -28,18 +31,31 @@ export interface CreateAppOptions {
 }
 
 function parseDailyBudget(value: string | undefined): number {
-  if (value === undefined) return 100_000;
+  if (value === undefined) return 3_191_400;
   const parsed = Number.parseInt(value, 10);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 100_000;
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 3_191_400;
 }
 
-function clientIp(c: { req: { header(name: string): string | undefined } }): string {
-  const forwarded = c.req.header('x-forwarded-for');
-  if (forwarded !== undefined && forwarded.trim().length > 0) {
-    return forwarded.split(',')[0]!.trim();
+function clientIp(
+  c: {
+    req: { header(name: string): string | undefined };
+    env: unknown;
+  },
+  env: ServerEnv,
+): string {
+  if ((env.TRUST_PROXY ?? '').trim() === '1') {
+    const forwarded = c.req.header('x-forwarded-for');
+    if (forwarded !== undefined && forwarded.trim().length > 0) {
+      return forwarded.split(',')[0]!.trim();
+    }
+    const realIp = c.req.header('x-real-ip');
+    if (realIp !== undefined && realIp.trim().length > 0) return realIp.trim();
   }
-  const realIp = c.req.header('x-real-ip');
-  if (realIp !== undefined && realIp.trim().length > 0) return realIp.trim();
+  const bindings = c.env as
+    | { incoming?: { socket?: { remoteAddress?: string } } }
+    | undefined;
+  const remote = bindings?.incoming?.socket?.remoteAddress;
+  if (remote !== undefined && remote.length > 0) return remote;
   return 'local';
 }
 
@@ -78,26 +94,49 @@ export function createApp(options: CreateAppOptions = {}): Hono {
     const n = request.n ?? 1;
     const signal = c.req.raw.signal;
 
-    if (!limits.allowRequest(clientIp(c), now())) {
-      const result = await fixtureProvider.propose(briefing, n, signal);
-      return c.json({ ...result, fallback: 'rate_limit' });
+    if (!limits.allowRequest(clientIp(c, env), now())) {
+      const filtered = filterProposalsByStaticCheck(
+        await fixtureProvider.propose(briefing, n, signal),
+      );
+      return c.json({
+        ...filtered.result,
+        rejected: filtered.rejected,
+        fallback: 'rate_limit',
+      });
     }
 
     if (resolveProvider(env) === 'fixture') {
-      const result = await fixtureProvider.propose(briefing, n, signal);
-      return c.json({ ...result, fallback: null });
+      const filtered = filterProposalsByStaticCheck(
+        await fixtureProvider.propose(briefing, n, signal),
+      );
+      return c.json({
+        ...filtered.result,
+        rejected: filtered.rejected,
+        fallback: null,
+      });
     }
     if (scenarioFor(request.briefing.scenarioId) === null) {
       return c.json({ error: 'unknown_scenario' }, 400);
     }
     if (!limits.canSpend(now())) {
-      const result = await fixtureProvider.propose(briefing, n, signal);
-      return c.json({ ...result, fallback: 'budget' });
+      const filtered = filterProposalsByStaticCheck(
+        await fixtureProvider.propose(briefing, n, signal),
+      );
+      return c.json({
+        ...filtered.result,
+        rejected: filtered.rejected,
+        fallback: 'budget',
+      });
     }
     try {
       const result = await callLivePropose(env, request, signal);
       limits.recordTokens(result.usage.prompt + result.usage.completion, now());
-      return c.json({ ...result, fallback: null });
+      const filtered = filterProposalsByStaticCheck(result);
+      return c.json({
+        ...filtered.result,
+        rejected: filtered.rejected,
+        fallback: null,
+      });
     } catch {
       return c.json({ error: 'model_error' }, 502);
     }
