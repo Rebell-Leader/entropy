@@ -1,27 +1,21 @@
-Look at L1 and WP9 (reviewer, 2026-12-19 14:30 CET, `master` at b7de5ab, https://entropy-ten-pied.vercel.app at 1,280 × 720, live mode). L1 accepted: canvas 490 px high with an idle tray, 359 px with cards. WP9 accepted with three corrections to the end card. `npm run check`: 46 files, 395 tests green.
+Look at T1–T3 (reviewer, 2026-12-19 14:34 CET, `master` at 42211a3, https://entropy-ten-pied.vercel.app at 1,280 × 720, live mode). T1–T3 accepted: 399 tests green; the end card reads "The factory held 60.5% of normal output. Without the controller rewrites: 41.9%.", median time to first fix 4.2 s, fixed 2 of 2. One defect in the search loop found in this round; it goes first, before WP10.
 
-Round played: Chaos round, one intervention (Close Central bridge · 3 min, effective tick 2630). First commit 2.52 s after the command, 3 commits, end card "The factory held 72.2% of normal output", worst 600 ticks 50.0%, median time to fix 6.6 s. No console errors.
+Round played: Close Central bridge · 3 min at tick 2493, typed "close the south bridge for one minute" at tick 2788. 4 commits. Evidence below is from the downloaded round log.
 
-T1. Resilience formula (my spec in WP9 step 1 was wrong; replace it). The per-window `min(1, actual / reference)` punishes a shift in timing: south bridge closed 3 min with `congestion.js` exports 43 of 43 and scores 90.7%.
-- Headline: `min(1, sum(actual) / sum(reference))` over the round, as a percentage with one decimal.
-- Worst stretch: minimum over every 600-tick stretch (six consecutive 100-tick windows, sliding by one window) of `min(1, sum(actual) / sum(reference))`; stretches with a zero reference sum are skipped.
-- Live HUD value uses the same formula over the windows completed so far.
-- Hand-checked values for the tests (warm start seed 1, reference windows `4,2,2,2,4,2,1,3,2,2,3,2,2,2,2,3,3,2`, total 43):
-  - actual `4,2,2,3,2,1,2,0,1,2,1,2,0,1,1,1,0,1` (26) gives 60.5%, worst 28.6%.
-  - actual `4,2,2,3,3,0,2,2,3,2,1,1,1,2,1,1,1,2` (33) gives 76.7%, worst 50.0%.
-  - actual `4,2,2,3,2,3,2,2,2,3,2,3,2,2,2,3,3,1` (43) gives 100.0%, worst 92.9%.
-- Update `tests/resilience.test.ts`, `tests/round.test.ts` and the fixture log expectations.
+U1. Controller and command ids repeat across searches at the same revision. Must fix on `master` now.
+- What happened: the search after the second command ran at revision 2 and committed `commit_2_1_1_g1-model-2-0`, `commit_2_1_3_g3-model-2-0`, `commit_2_1_4_g4-model-0-0`. When the south bridge reopened (tick 3389) a third search started, still at revision 2. Its generation-1 best was again called `g1-model-2-0`, so it registered `ctrl_2_1_1_g1-model-2-0` a second time and sent `commit_2_1_1_g1-model-2-0` again. The engine answered `duplicate_id`, the search ended, the tray showed "error · duplicate_id", and the factory kept the controller tuned for two closed bridges until the round ended.
+- Second effect, worse: `WorkerSimHost.worker.ts` does `controllers.set(message.id, compiled.decide)` on every register and the tick loop looks the controller up by `world.controllerId`. A second register under the id of the active controller replaces the running code with no `set_controller` command and no accepted commit. In this round the overwritten id was not the active one. Had only generation 1 committed before, it would have been.
+- Fix 1: ids unique per search run. Put the snapshot tick of the search start into both ids: `ctrl_${rev0}_${s0.tick}_${attempt}_${generation}_${candidateId}` and `commit_${rev0}_${s0.tick}_${attempt}_${generation}_${candidateId}`. Deterministic, no clock, no counter outside the loop.
+- Fix 2: `register` in `WorkerSimHost.worker.ts` and `LocalSimHost` refuses an id that is already registered (`ok: false, reason: 'duplicate_controller_id'`); the existing entry stays.
+- Tests: (a) two searches at the same revision whose generation-1 winners have the same candidate id both commit, and the log has two distinct controller ids; (b) registering a second, different controller under the id of the active controller is refused and the active `decide` gives the same output as before; (c) replay of a log with two searches at one revision reproduces the same final hash.
+- Also show a rejected commit in the tray as "search stopped: commit rejected (reason)", not as "error", and keep the last committed controller's card marked as current.
 
-T2. Add the comparison that gives the number a meaning: what the same round would have been with no controller change.
-- At round end, one rollout in the rollout worker: warm start, default controller, the round's intervention commands applied at their effective ticks, 1,800 ticks, no `set_controller`. Add an optional `commands: { tick: number; cmd: PlayerCommand }[]` to the `RolloutHost.evaluate` request for this; without it behaviour is unchanged.
-- End card headline becomes two lines: "The factory held N% of normal output." and "Without the controller rewrites: M%." Add a fifth tile "Without rewrites" with M and its worst stretch. Write M into the `round.end` log record.
-- Wording stays as above. Do not write "the model" in this sentence: commits can come from model proposals or from mutations.
-- Tests: (a) the counterfactual equals a live `LocalSimHost` run fed the same commands with the search disabled, window by window; (b) with no interventions the counterfactual equals the reference (100.0%); (c) for Close Central bridge · 3 min at effective tick 2630 my measurement of the unchanged default controller was 26 exports of 43; assert the value your run produces and record it in `BUILD_LOG.md` if it differs.
+U2. End card height. At 1,280 × 720 the card needs scrolling to reach "Play again". Make it fit without scrolling: five tiles in one row of five or in a 3 + 2 grid with 8 px padding, interventions as one line separated by " · ". No scrollbar at 1,280 × 720 with three interventions.
 
-T3. "Median time to fix" on the card is the median over all commits (2.52 s, 6.6 s, 12.6 s gave 6.6 s). A later commit is an improvement, not a fix. Change to one value per intervention: seconds from the intervention's command to the first commit of the search it triggered. Tile label "Median time to first fix". If an intervention had no commit before the round ended, it is left out of the median and the tile shows "fixed k of n".
+U3. Command preview shows the wrong queue. `App.tsx` line 521 prints the queue of `selectedEntity`. With the central bridge selected and the typed command "close the south bridge for one minute", the preview said "queue now 0" while the south bridge queue in the HUD was 4. Use the crossing the previewed command targets and name it: "South bridge queue now 4". If the command has no crossing target, leave the line out.
 
-Then, in this order:
-1. Merge T1–T3 to `master`, redeploy, tell the reviewer.
-2. WP10 (`build/WP10-dispatch.md`) on a new branch `wp10-dispatch`. Hard stop 18:00 CET: if the gate in that file is not met by then, stop, leave the branch unmerged, write the measured table into `BUILD_LOG.md`.
-3. Between 18:00 and 20:00 CET, on `master`: one results chart from the existing suite output in `experiments/out` (no new live runs needed), and a README pass: public demo URL is the Vercel one, Render is retired, measured results table matches `docs/decisions.md`, Chaos round described in two sentences.
-4. Feature freeze 20:00 CET. After that only fixes for defects found while recording.
+Then, unchanged from the last note:
+1. Merge U1–U3 to `master`, redeploy, tell the reviewer.
+2. WP10 on branch `wp10-dispatch`, hard stop 18:00 CET, unmerged if its gate is not met.
+3. 18:00–20:00 CET on `master`: results chart from `experiments/out`, README pass.
+4. Feature freeze 20:00 CET.

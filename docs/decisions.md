@@ -408,3 +408,11 @@ Medians:
 
 - Reading: the live round with controller rewrites (72.2%) sits about 13 points above the same round with the unchanged default controller (59.3%) and level with the hand-written heuristic (71.8%). The per-window formula from WP9 step 1 gives 90.7% to a run with the full 43 exports, so it is replaced by the total ratio (`build/STEER.md` T1). The end card gets the "without the controller rewrites" value (T2) and a per-intervention time to first fix (T3).
 - The south bridge alone does not hurt the default controller. A player needs the central bridge to do damage; the worst combination measured here leaves the default at 41.9% and the heuristic at 55.8%.
+
+## 2026-12-19 14:34 CET · look at T1–T3 on the Vercel deployment (reviewer)
+
+- The previous entry is headed 14:30 CET; by the commit times it was written about 14:15 CET.
+- `master` at 42211a3, 399 tests green in the reviewer's environment. T1–T3 accepted.
+- Round played in live mode: Close Central bridge · 3 min at tick 2493, typed command "close the south bridge for one minute" at tick 2788. End card: 60.5% of normal output, without the controller rewrites 41.9%, worst 600 ticks 14.3% against 7.1%, 4 commits, median time to first fix 4.2 s (4.35 s and 3.98 s), fixed 2 of 2. Exports in the round 26 of 43; the counterfactual 41.9% corresponds to 18 of 43.
+- Defect found from the downloaded log (154 records): a third search, started when the south bridge reopened at tick 3389 with the revision still 2, reused the ids `ctrl_2_1_1_g1-model-2-0` and `commit_2_1_1_g1-model-2-0`. The commit was rejected with `duplicate_id` and the search ended. The sim worker also replaces a registered controller when the same id is registered again, so a repeat under the active controller's id would change running code without a command. Sent as `build/STEER.md` U1, with U2 (end card needs scrolling at 720 px) and U3 (command preview prints the selected crossing's queue, not the targeted one).
+- Consequence for the numbers above: the 60.5% of this round was reached with the last re-search lost. It is a lower bound for this pair of interventions, not a measurement of the fixed loop.
