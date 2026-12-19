@@ -56,7 +56,7 @@ export function staticCheck(source: string): StaticCheckResult {
     return { ok: false, reason: `banned word: ${banned[0]}` };
   }
 
-  const shapeError = checkDecideShape(code);
+  const shapeError = checkControllerShape(code);
   if (shapeError !== null) return { ok: false, reason: shapeError };
   return { ok: true };
 }
@@ -117,40 +117,84 @@ function stripCommentsAndStrings(source: string): string {
   return out;
 }
 
-function checkDecideShape(code: string): string | null {
-  const decideMatches = code.match(/\bfunction\s+decide\s*\(/g) ?? [];
-  if (decideMatches.length !== 1) {
-    return 'expected exactly one function decide(obs)';
-  }
-
+function checkControllerShape(code: string): string | null {
   let i = skipWhitespace(code, 0);
-  if (!matchWord(code, i, 'function')) {
-    return 'expected exactly one top-level function decide(obs)';
-  }
-  i = skipWhitespace(code, i + 'function'.length);
-  if (!matchWord(code, i, 'decide')) {
-    return 'expected exactly one top-level function decide(obs)';
-  }
-  i = skipWhitespace(code, i + 'decide'.length);
-  if (code[i] !== '(') return 'expected function decide(obs)';
-  i = skipWhitespace(code, i + 1);
-  if (!matchWord(code, i, 'obs')) return 'function decide must take only obs';
-  i = skipWhitespace(code, i + 'obs'.length);
-  if (code[i] !== ')') return 'function decide must take only obs';
-  i = skipWhitespace(code, i + 1);
-  if (code[i] !== '{') return 'expected function decide(obs) body';
+  let sawDecide = false;
+  let sawAssign = false;
+  while (i < code.length) {
+    if (!matchWord(code, i, 'function')) {
+      return i === 0
+        ? 'expected exactly one top-level function decide(obs)'
+        : 'unexpected top-level statement';
+    }
+    i = skipWhitespace(code, i + 'function'.length);
+    let name: 'decide' | 'assign';
+    if (matchWord(code, i, 'decide')) {
+      name = 'decide';
+      i = skipWhitespace(code, i + 'decide'.length);
+      if (sawDecide) return 'expected exactly one function decide(obs)';
+      sawDecide = true;
+    } else if (matchWord(code, i, 'assign')) {
+      name = 'assign';
+      i = skipWhitespace(code, i + 'assign'.length);
+      if (sawAssign) return 'expected at most one function assign(unit, options, obs)';
+      sawAssign = true;
+    } else {
+      return 'expected top-level function decide(obs) or assign(unit, options, obs)';
+    }
 
-  i += 1;
-  let depth = 1;
-  while (i < code.length && depth > 0) {
-    if (code[i] === '{') depth += 1;
-    else if (code[i] === '}') depth -= 1;
+    if (code[i] !== '(') {
+      return name === 'decide'
+        ? 'expected function decide(obs)'
+        : 'expected function assign(unit, options, obs)';
+    }
+    const paramsStart = i + 1;
+    let paramsEnd = paramsStart;
+    while (paramsEnd < code.length && code[paramsEnd] !== ')') paramsEnd += 1;
+    if (paramsEnd >= code.length) {
+      return name === 'decide'
+        ? 'expected function decide(obs)'
+        : 'expected function assign(unit, options, obs)';
+    }
+    const params = code
+      .slice(paramsStart, paramsEnd)
+      .split(',')
+      .map((part) => part.trim())
+      .filter((part) => part.length > 0);
+    if (name === 'decide') {
+      if (params.length !== 1 || params[0] !== 'obs') {
+        return 'function decide must take only obs';
+      }
+    } else if (
+      params.length !== 3 ||
+      params[0] !== 'unit' ||
+      params[1] !== 'options' ||
+      params[2] !== 'obs'
+    ) {
+      return 'function assign must take unit, options, obs';
+    }
+    i = skipWhitespace(code, paramsEnd + 1);
+    if (code[i] !== '{') {
+      return name === 'decide'
+        ? 'expected function decide(obs) body'
+        : 'expected function assign(unit, options, obs) body';
+    }
+
     i += 1;
+    let depth = 1;
+    while (i < code.length && depth > 0) {
+      if (code[i] === '{') depth += 1;
+      else if (code[i] === '}') depth -= 1;
+      i += 1;
+    }
+    if (depth !== 0) {
+      return name === 'decide'
+        ? 'unterminated function decide(obs)'
+        : 'unterminated function assign(unit, options, obs)';
+    }
+    i = skipWhitespace(code, i);
   }
-  if (depth !== 0) return 'unterminated function decide(obs)';
-
-  i = skipWhitespace(code, i);
-  if (i < code.length) return 'unexpected top-level statement';
+  if (!sawDecide) return 'expected exactly one function decide(obs)';
   return null;
 }
 

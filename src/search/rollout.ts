@@ -1,4 +1,5 @@
 import type {
+  Assign,
   Decide,
   RolloutCommand,
   RolloutSummary,
@@ -26,6 +27,7 @@ export function runRollout(
   decide: Decide,
   horizon: number,
   commands?: RolloutCommand[],
+  assign?: Assign,
 ): RolloutRun {
   const state = fork(snapshot);
   const startTick = state.tick;
@@ -53,7 +55,7 @@ export function runRollout(
       });
       commandIndex += 1;
     }
-    tick(scenario, state, PHYSICS, decide);
+    tick(scenario, state, PHYSICS, decide, assign);
   }
 
   const faults = state.controllerFaults - startFaults;
@@ -72,8 +74,9 @@ export function rollout(
   decide: Decide,
   horizon: number,
   commands?: RolloutCommand[],
+  assign?: Assign,
 ): RolloutSummary {
-  return runRollout(scenario, snapshot, decide, horizon, commands).summary;
+  return runRollout(scenario, snapshot, decide, horizon, commands, assign).summary;
 }
 
 function resetStatsForRollout(scenario: Scenario, state: WorldState): void {

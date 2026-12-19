@@ -19,6 +19,7 @@ Factory rules:
 13. Output exactly one \`\`\`js block; first two lines are // DIAGNOSIS: ... and // EXPECT: ....
 14. DIAGNOSIS <= 200 chars, EXPECT <= 120 chars; anything outside the first block is ignored.
 15. Keep reasoning brief; return the fenced js block. No block is rejected as no_code.
+16. Optional second top-level function assign(unit, options, obs) picks one eligible lane id or returns null for the built-in rule; called for each idle hauler with frozen arguments.
 
 Scenario: split-river (version 1)
 Fleet: 12 haulers, cargoCap 4, startNode e_hub
@@ -76,13 +77,19 @@ type Settings = {
   avoid: string[];
 };
 
+Optional dispatch function (second top-level function):
+type AssignUnit = { id: number; node: string };
+type AssignOption = { lane: string; qty: number; toSourceTicks: number; tripTicks: number; sourceStock: number; destFree: number; unitsOnLane: number };
+function assign(unit, options, obs) { return options.length > 0 ? options[0].lane : null; }
+options contains only lanes eligible for this unit right now, in scenario order. Return one option lane id or null to use the built-in rule. Frozen arguments; throw or invalid result counts a controller fault and falls back to the built-in rule.
+
 Banned words (whole words after stripping comments and strings): eval Function constructor prototype __proto__ import require globalThis self window document fetch XMLHttpRequest WebSocket Worker postMessage setTimeout setInterval Date performance crypto random async await while do new this
 Backticks/template literals are rejected.
 
 Required output format: one \`\`\`js fenced block. Inside it, the first two lines must be:
 // DIAGNOSIS: <at most 200 characters>
 // EXPECT: <at most 120 characters>
-Then the function decide(obs). Anything outside the first fenced block is ignored; no block is rejected as no_code.
+Then the function decide(obs), and optionally assign(unit, options, obs). Anything outside the first fenced block is ignored; no block is rejected as no_code.
 
 Example controller: default.js
 \`\`\`js
@@ -140,6 +147,31 @@ function decide(obs) {
   return {
     backup: { enabled: backupEnabled, minBatteryPct: 55 },
   };
+}
+\`\`\`
+
+Example controller with assign: dispatch_example.js
+\`\`\`js
+// DIAGNOSIS: idle haulers should take the lane with the best cargo per travel tick while avoiding crowded lanes.
+// EXPECT: steadier lane flow and fewer low-value dispatches during disruptions.
+function decide(obs) {
+  return {};
+}
+function assign(unit, options, obs) {
+  var best = null;
+  var bestScore = 0;
+  for (var i = 0; i < options.length; i++) {
+    var option = options[i];
+    if (option.unitsOnLane > 3) continue;
+    var time = option.toSourceTicks + option.tripTicks;
+    if (time <= 0) time = 1;
+    var score = option.qty / time;
+    if (score > bestScore) {
+      bestScore = score;
+      best = option.lane;
+    }
+  }
+  return best;
 }
 \`\`\`"
 `;

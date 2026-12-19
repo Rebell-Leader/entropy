@@ -10,6 +10,7 @@ const FIXTURES = [
   'escape_template',
   'escape_global',
   'escape_generator',
+  'assign_bad',
 ] as const;
 
 const fixtureSources = import.meta.glob('../server/fixtures/controllers/*.js', {
@@ -132,5 +133,7 @@ describe('bad fixture controllers (WP2 step 3, docs/08 §7)', () => {
     expect(stripCommentsAndStrings(fixtureSource('hangs'))).toMatch(/\bfor\s*\(\s*;\s*;\s*\)/);
     expect(stripCommentsAndStrings(fixtureSource('nondeterministic'))).toMatch(/\bdecide\.calls\b/);
     expect(stripCommentsAndStrings(fixtureSource('bad_output'))).toMatch(/\breturn null\b/);
+    expect(stripCommentsAndStrings(fixtureSource('assign_bad'))).toMatch(/function\s+assign\s*\(/);
+    expect(stripCommentsAndStrings(fixtureSource('assign_bad'))).toMatch(/obs\.tick\s*>\s*2400/);
   });
 });

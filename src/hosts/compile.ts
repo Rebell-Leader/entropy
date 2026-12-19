@@ -1,4 +1,4 @@
-import type { Decide } from '../contracts';
+import type { Assign, CompiledController, Decide } from '../contracts';
 
 /**
  * Rule X4 (docs/08 §5): the only place controller source is compiled.
@@ -165,16 +165,26 @@ function disableConstructorPrototypes(): void {
 }
 
 /**
- * Compile controller source inside a worker realm and return its `decide`.
- * Static check (X2/X3) and smoke tests are the caller's responsibility.
+ * Compile controller source inside a worker realm and return its `decide`
+ * and optional `assign`. Static check (X2/X3) and smoke tests are the
+ * caller's responsibility.
  */
-export function compileController(source: string): Decide {
+export function compileController(source: string): CompiledController {
   disableConstructorPrototypes();
-  const body = '"use strict";' + source + ';return decide;';
+  const body =
+    '"use strict";' +
+    source +
+    ';return { decide: decide, assign: typeof assign === "function" ? assign : undefined };';
   const factory = new Function(...SHADOW_NAMES, body) as (...values: unknown[]) => unknown;
-  const decide = factory(...shadowValues());
-  if (typeof decide !== 'function') {
+  const compiled = factory(...shadowValues()) as {
+    decide?: unknown;
+    assign?: unknown;
+  } | null;
+  if (compiled === null || typeof compiled.decide !== 'function') {
     throw new Error('controller did not define decide');
   }
-  return decide as Decide;
+  return {
+    decide: compiled.decide as Decide,
+    assign: typeof compiled.assign === 'function' ? (compiled.assign as Assign) : undefined,
+  };
 }

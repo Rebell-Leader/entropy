@@ -22,3 +22,29 @@ export interface Obs {
 export type Controller = { kind: 'policy'; policy: Policy } | { kind: 'code'; code: string };
 
 export type Decide = (obs: Obs) => unknown;
+
+export interface AssignUnit {
+  id: number;
+  node: string;
+}
+
+export interface AssignOption {
+  lane: LaneId;
+  qty: number;
+  toSourceTicks: number;
+  tripTicks: number;
+  sourceStock: number;
+  destFree: number;
+  unitsOnLane: number;
+}
+
+export type Assign = (
+  unit: AssignUnit,
+  options: readonly AssignOption[],
+  obs: Obs,
+) => unknown;
+
+export interface CompiledController {
+  decide: Decide;
+  assign?: Assign;
+}

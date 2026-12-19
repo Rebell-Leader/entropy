@@ -1,10 +1,13 @@
 import type {
+  Assign,
+  AssignOption,
   Decide,
   EdgeDef,
   Effect,
   Job,
   MachineDef,
   MachineState,
+  Obs,
   PendingCommand,
   Physics,
   Scenario,
@@ -12,7 +15,7 @@ import type {
   WorldState,
 } from '../contracts';
 import { findRoute, isEdgeOpen, type Route } from './router';
-import { stepController } from './controller';
+import { observe, stepController } from './controller';
 import {
   batteryPercent,
   crossingQueue,
@@ -34,6 +37,7 @@ export function tick(
   state: WorldState,
   _physics: Physics,
   decide: Decide,
+  assign?: Assign,
 ): void {
   const crossingsBefore = state.crossingOpen.slice();
   stepCommands(scenario, state);
@@ -42,7 +46,7 @@ export function tick(
   const powered = stepPower(scenario, state);
   stepMachines(scenario, state, powered);
   stepBelts(scenario, state);
-  stepDispatch(scenario, state);
+  stepDispatch(scenario, state, assign);
   stepMovement(scenario, state, crossingChanged);
   stepTransfers(scenario, state);
   stepStats(scenario, state);
@@ -382,8 +386,89 @@ export function stepBelts(scenario: Scenario, state: WorldState): void {
 }
 
 /** Tick step 6: assign idle units to eligible lanes and reserve their cargo. */
-export function stepDispatch(scenario: Scenario, state: WorldState): void {
+export interface DispatchOptionInternal {
+  laneIndex: number;
+  qty: number;
+  route: Route;
+  diff: number;
+  score: number;
+  option: AssignOption;
+}
+
+export function buildDispatchOptions(
+  scenario: Scenario,
+  state: WorldState,
+  node: string,
+  remaining: number,
+): DispatchOptionInternal[] {
+  const options: DispatchOptionInternal[] = [];
+  const cargoCap = scenario.fleet.cargoCap;
+  if (cargoCap <= 0) return options;
+  for (let j = 0; j < scenario.lanes.length; j++) {
+    const lane = scenario.lanes[j]!;
+    const sourceIdx = findMachineIndex(scenario, lane.from);
+    const destIdx = findMachineIndex(scenario, lane.to);
+    if (sourceIdx < 0 || destIdx < 0) continue;
+    const sourceDef = scenario.machines[sourceIdx]!;
+    const destDef = scenario.machines[destIdx]!;
+    const outIdx = findBufferIndex(sourceDef.outputs, lane.item);
+    const inIdx = findBufferIndex(destDef.inputs, lane.item);
+    if (outIdx < 0 || inIdx < 0) continue;
+
+    const setting = laneSetting(state, lane.id);
+    if (setting.weight <= 0) continue;
+
+    const outBuffer = state.machines[sourceIdx]!.out[outIdx]!;
+    const inBuffer = state.machines[destIdx]!.in[inIdx]!;
+    const sourceStock = outBuffer.stock - outBuffer.reserved;
+    const destFree = destDef.bufferCap - inBuffer.stock - inBuffer.reserved;
+    const qty = Math.min(cargoCap, sourceStock, destFree);
+    if (qty < 1) continue;
+
+    const route = findRoute(scenario, state, node, sourceDef.node);
+    if (route === null) continue;
+    const travel = route.cost + remaining;
+    const onLane = unitsOnLane(state, lane.id);
+    const diff = setting.minUnits - onLane;
+    const score = (setting.weight * 100 * qty) / cargoCap - travel;
+    const trip = findRoute(scenario, state, sourceDef.node, destDef.node);
+    options.push({
+      laneIndex: j,
+      qty,
+      route,
+      diff,
+      score,
+      option: {
+        lane: lane.id,
+        qty,
+        toSourceTicks: travel,
+        tripTicks: trip === null ? 0 : trip.cost,
+        sourceStock,
+        destFree,
+        unitsOnLane: onLane,
+      },
+    });
+  }
+  return options;
+}
+
+export function buildDispatchOptionsForUnit(
+  scenario: Scenario,
+  state: WorldState,
+  unit: UnitState,
+): DispatchOptionInternal[] {
+  const position = unitPosition(scenario, unit);
+  if (position.node === '') return [];
+  return buildDispatchOptions(scenario, state, position.node, position.remaining);
+}
+
+export function stepDispatch(
+  scenario: Scenario,
+  state: WorldState,
+  assign?: Assign,
+): void {
   const order = unitOrderById(state);
+  let sharedObs: Obs | null = null;
   for (let k = 0; k < order.length; k++) {
     const unit = state.units[order[k]!]!;
     if (unit.job !== null) continue;
@@ -391,65 +476,67 @@ export function stepDispatch(scenario: Scenario, state: WorldState): void {
     const position = unitPosition(scenario, unit);
     if (position.node === '') continue;
 
-    let diffChoice: { laneIndex: number; qty: number; route: Route; diff: number } | null = null;
-    let scoreChoice: { laneIndex: number; qty: number; route: Route; score: number } | null = null;
-    const cargoCap = scenario.fleet.cargoCap;
-    if (cargoCap <= 0) continue;
-
-    for (let j = 0; j < scenario.lanes.length; j++) {
-      const lane = scenario.lanes[j]!;
-      const sourceIdx = findMachineIndex(scenario, lane.from);
-      const destIdx = findMachineIndex(scenario, lane.to);
-      if (sourceIdx < 0 || destIdx < 0) continue;
-      const sourceDef = scenario.machines[sourceIdx]!;
-      const destDef = scenario.machines[destIdx]!;
-      const outIdx = findBufferIndex(sourceDef.outputs, lane.item);
-      const inIdx = findBufferIndex(destDef.inputs, lane.item);
-      if (outIdx < 0 || inIdx < 0) continue;
-
-      const setting = laneSetting(state, lane.id);
-      if (setting.weight <= 0) continue;
-
-      const outBuffer = state.machines[sourceIdx]!.out[outIdx]!;
-      const inBuffer = state.machines[destIdx]!.in[inIdx]!;
-      const qty = Math.min(
-        cargoCap,
-        outBuffer.stock - outBuffer.reserved,
-        destDef.bufferCap - inBuffer.stock - inBuffer.reserved,
-      );
-      if (qty < 1) continue;
-
-      const route = findRoute(scenario, state, position.node, sourceDef.node);
-      if (route === null) continue;
-      const travel = route.cost + position.remaining;
-      const diff = setting.minUnits - unitsOnLane(state, lane.id);
-
-      if (diff > 0 && (diffChoice === null || diff > diffChoice.diff)) {
-        diffChoice = { laneIndex: j, qty, route, diff };
+    const eligible = buildDispatchOptions(
+      scenario,
+      state,
+      position.node,
+      position.remaining,
+    );
+    let diffChoice: DispatchOptionInternal | null = null;
+    let scoreChoice: DispatchOptionInternal | null = null;
+    for (let j = 0; j < eligible.length; j++) {
+      const entry = eligible[j]!;
+      if (entry.diff > 0 && (diffChoice === null || entry.diff > diffChoice.diff)) {
+        diffChoice = entry;
       }
-      const score = (setting.weight * 100 * qty) / cargoCap - travel;
-      if (scoreChoice === null || score > scoreChoice.score) {
-        scoreChoice = { laneIndex: j, qty, route, score };
+      if (scoreChoice === null || entry.score > scoreChoice.score) {
+        scoreChoice = entry;
       }
     }
 
-    const choice = diffChoice ?? scoreChoice;
-    if (choice === null) continue;
+    let chosen: DispatchOptionInternal | null = null;
+    if (assign !== undefined) {
+      if (sharedObs === null) sharedObs = observe(scenario, state);
+      const unitArg = Object.freeze({ id: unit.id, node: position.node });
+      const optionsArg = Object.freeze(
+        eligible.map((entry) => Object.freeze({ ...entry.option })),
+      );
+      let returned: unknown;
+      let threw = false;
+      try {
+        returned = assign(unitArg, optionsArg, sharedObs);
+      } catch {
+        threw = true;
+      }
+      if (threw) {
+        state.controllerFaults += 1;
+      } else if (returned === null) {
+        // null falls back to the built-in rule below
+      } else if (typeof returned === 'string') {
+        const matched = eligible.find((entry) => entry.option.lane === returned);
+        if (matched !== undefined) chosen = matched;
+        else state.controllerFaults += 1;
+      } else {
+        state.controllerFaults += 1;
+      }
+    }
+    if (chosen === null) chosen = diffChoice ?? scoreChoice;
+    if (chosen === null) continue;
 
-    const lane = scenario.lanes[choice.laneIndex]!;
+    const lane = scenario.lanes[chosen.laneIndex]!;
     const sourceIdx = findMachineIndex(scenario, lane.from)!;
     const destIdx = findMachineIndex(scenario, lane.to)!;
     const sourceDef = scenario.machines[sourceIdx]!;
     const destDef = scenario.machines[destIdx]!;
     const outIdx = findBufferIndex(sourceDef.outputs, lane.item)!;
     const inIdx = findBufferIndex(destDef.inputs, lane.item)!;
-    state.machines[sourceIdx]!.out[outIdx]!.reserved += choice.qty;
-    state.machines[destIdx]!.in[inIdx]!.reserved += choice.qty;
+    state.machines[sourceIdx]!.out[outIdx]!.reserved += chosen.qty;
+    state.machines[destIdx]!.in[inIdx]!.reserved += chosen.qty;
     unit.job = {
       lane: lane.id,
-      qty: choice.qty,
+      qty: chosen.qty,
       phase: 'to_source',
-      path: choice.route.path,
+      path: chosen.route.path,
       busyUntil: 0,
     };
     unit.wait = 0;

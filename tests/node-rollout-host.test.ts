@@ -68,6 +68,28 @@ describe('NodeRolloutHost (WP3 step 4, rules X5–X8)', () => {
     host.dispose();
   }, 20_000);
 
+  it('accepts dispatch_example.js with decide + assign and rejects assign_bad.js by fault budget', async () => {
+    const host = new NodeRolloutHost(splitRiverScenario);
+    const good = await host.evaluate({
+      snapshot: warm,
+      controller: codeController('dispatch_example'),
+      horizon: 1200,
+    });
+    expect(good.ok).toBe(true);
+    if (good.ok) {
+      expect(good.faults).toBe(0);
+      expect(good.summary.exports).toBeGreaterThan(0);
+    }
+    const bad = await host.evaluate({
+      snapshot: warm,
+      controller: codeController('assign_bad'),
+      horizon: 1200,
+    });
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.reason).toContain('fault budget');
+    host.dispose();
+  }, 20_000);
+
   it('rejects bad_output.js with a fault budget reason (X8)', async () => {
     const host = new NodeRolloutHost(splitRiverScenario);
     const outcome = await host.evaluate({

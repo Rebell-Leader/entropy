@@ -51,6 +51,8 @@ describe('staticCheck (WP3 step 2, rules X2 and X3)', () => {
       'default',
       'congestion',
       'backup_guard',
+      'dispatch_example',
+      'assign_bad',
       'throws',
       'hangs',
       'nondeterministic',
@@ -94,6 +96,21 @@ describe('staticCheck (WP3 step 2, rules X2 and X3)', () => {
     for (const source of invalid) {
       expect(staticCheck(source).ok, source).toBe(false);
     }
+  });
+
+  it('allows decide plus one optional assign and rejects a third top-level function', () => {
+    const valid = [
+      'function decide(obs) { return {}; } function assign(unit, options, obs) { return null; }',
+      'function assign(unit, options, obs) { return null; } function decide(obs) { return {}; }',
+    ];
+    for (const source of valid) expect(staticCheck(source)).toEqual({ ok: true });
+    const invalid = [
+      'function decide(obs) { return {}; } function assign(unit, options) { return null; }',
+      'function decide(obs) { return {}; } function assign(unit, options, obs) { return null; } function extra() {}',
+      'function decide(obs) { return {}; } function assign(unit, options, obs) { return null; } function assign(unit, options, obs) { return null; }',
+      'function assign(unit, options, obs) { return null; }',
+    ];
+    for (const source of invalid) expect(staticCheck(source).ok, source).toBe(false);
   });
 
   it('allows whitespace/comments around the declaration and nested helpers inside the body', () => {

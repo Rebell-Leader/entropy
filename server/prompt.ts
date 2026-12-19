@@ -4,7 +4,7 @@ import type { Briefing, Scenario } from '../src/contracts';
 export const VARIANT_LINES = [
   'Improve the parent for the current disruption.',
   'Fix the single worst bottleneck in the diagnostics.',
-  'Try a different approach from the parent.',
+  'Try a different approach from the parent; write an assign function as well.',
 ] as const;
 
 export type PromptVariant = 1 | 2 | 3;
@@ -58,6 +58,7 @@ const FACTORY_RULES = [
   'Output exactly one ```js block; first two lines are // DIAGNOSIS: ... and // EXPECT: ....',
   'DIAGNOSIS <= 200 chars, EXPECT <= 120 chars; anything outside the first block is ignored.',
   'Keep reasoning brief; return the fenced js block. No block is rejected as no_code.',
+  'Optional second top-level function assign(unit, options, obs) picks one eligible lane id or returns null for the built-in rule; called for each idle hauler with frozen arguments.',
 ];
 
 export function buildSystemPrompt(scenario: Scenario): string {
@@ -99,6 +100,7 @@ export function buildSystemPrompt(scenario: Scenario): string {
   const defaultExample = fixtureSource('default.js');
   const congestionExample = fixtureSource('congestion.js');
   const backupExample = fixtureSource('backup_guard.js');
+  const dispatchExample = fixtureSource('dispatch_example.js');
 
   return [
     'You are writing one controller function for the ENTROPY factory simulation. Respond with only the required fenced js block and keep internal reasoning brief.',
@@ -149,13 +151,19 @@ export function buildSystemPrompt(scenario: Scenario): string {
     '  avoid: string[];',
     '};',
     '',
+    'Optional dispatch function (second top-level function):',
+    'type AssignUnit = { id: number; node: string };',
+    'type AssignOption = { lane: string; qty: number; toSourceTicks: number; tripTicks: number; sourceStock: number; destFree: number; unitsOnLane: number };',
+    'function assign(unit, options, obs) { return options.length > 0 ? options[0].lane : null; }',
+    'options contains only lanes eligible for this unit right now, in scenario order. Return one option lane id or null to use the built-in rule. Frozen arguments; throw or invalid result counts a controller fault and falls back to the built-in rule.',
+    '',
     `Banned words (whole words after stripping comments and strings): ${BANNED_WORDS.join(' ')}`,
     'Backticks/template literals are rejected.',
     '',
     'Required output format: one ```js fenced block. Inside it, the first two lines must be:',
     '// DIAGNOSIS: <at most 200 characters>',
     '// EXPECT: <at most 120 characters>',
-    'Then the function decide(obs). Anything outside the first fenced block is ignored; no block is rejected as no_code.',
+    'Then the function decide(obs), and optionally assign(unit, options, obs). Anything outside the first fenced block is ignored; no block is rejected as no_code.',
     '',
     'Example controller: default.js',
     '```js',
@@ -170,6 +178,11 @@ export function buildSystemPrompt(scenario: Scenario): string {
     'Example controller: backup_guard.js',
     '```js',
     backupExample,
+    '```',
+    '',
+    'Example controller with assign: dispatch_example.js',
+    '```js',
+    dispatchExample,
     '```',
   ].join('\n');
 }

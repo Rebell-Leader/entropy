@@ -62,6 +62,9 @@ describe('prompt builder (WP4 step 3)', () => {
     expect(first).toContain('Example controller: default.js');
     expect(first).toContain('Example controller: congestion.js');
     expect(first).toContain('Example controller: backup_guard.js');
+    expect(first).toContain('Example controller with assign: dispatch_example.js');
+    expect(first).toContain('function assign(unit, options, obs)');
+    expect(first).toContain('type AssignOption = {');
     expect(first).toContain('function decide(obs)');
   });
 
@@ -83,7 +86,7 @@ describe('prompt builder (WP4 step 3)', () => {
     expect(VARIANT_LINES).toEqual([
       'Improve the parent for the current disruption.',
       'Fix the single worst bottleneck in the diagnostics.',
-      'Try a different approach from the parent.',
+      'Try a different approach from the parent; write an assign function as well.',
     ]);
     for (const variant of [1, 2, 3] as const) {
       const built = buildUserPrompt({ briefing, parentSource: null, variant });

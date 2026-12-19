@@ -7,6 +7,8 @@ export {
   stepMachines,
   stepBelts,
   stepDispatch,
+  buildDispatchOptions,
+  buildDispatchOptionsForUnit,
   stepMovement,
   stepTransfers,
   stepStats,

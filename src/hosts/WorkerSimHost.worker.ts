@@ -1,6 +1,6 @@
 import type {
+  CompiledController,
   Controller,
-  Decide,
   Envelope,
   Scenario,
   WorldState,
@@ -50,18 +50,20 @@ const TICK_MS = 100;
 
 let scenario: Scenario | null = null;
 let world: WorldState | null = null;
-let controllers = new Map<string, Decide>();
+let controllers = new Map<string, CompiledController>();
 let speed = 1;
 let timer: ReturnType<typeof setInterval> | null = null;
 
-function makeDecide(controller: Controller): { ok: true; decide: Decide } | { ok: false; reason: string } {
+function makeDecide(
+  controller: Controller,
+): { ok: true; controller: CompiledController } | { ok: false; reason: string } {
   const parsed = ControllerSchema.safeParse(controller);
   if (!parsed.success) return { ok: false, reason: 'invalid_controller' };
   if (parsed.data.kind === 'code') {
     const check = staticCheck(parsed.data.code);
     if (!check.ok) return { ok: false, reason: check.reason };
     try {
-      return { ok: true, decide: compileController(parsed.data.code) };
+      return { ok: true, controller: compileController(parsed.data.code) };
     } catch (error) {
       return {
         ok: false,
@@ -69,7 +71,7 @@ function makeDecide(controller: Controller): { ok: true; decide: Decide } | { ok
       };
     }
   }
-  return { ok: true, decide: policyController(parsed.data.policy) };
+  return { ok: true, controller: { decide: policyController(parsed.data.policy) } };
 }
 
 function postState(): void {
@@ -78,8 +80,9 @@ function postState(): void {
 
 function stepOnce(): void {
   if (scenario === null || world === null) return;
-  const decide = controllers.get(world.controllerId) ?? (() => ({}));
-  tick(scenario, world, PHYSICS, decide);
+  const entry = controllers.get(world.controllerId);
+  const decide = entry?.decide ?? (() => ({}));
+  tick(scenario, world, PHYSICS, decide, entry?.assign);
   postState();
 }
 
@@ -104,10 +107,10 @@ scope.onmessage = (event) => {
     stopTimer();
     scenario = message.scenario;
     world = message.snapshot === null ? createWorld(scenario, message.seed) : fork(message.snapshot);
-    controllers = new Map<string, Decide>();
+    controllers = new Map<string, CompiledController>();
     for (const entry of message.controllers) {
       const compiled = makeDecide(entry.controller);
-      if (compiled.ok) controllers.set(entry.id, compiled.decide);
+      if (compiled.ok) controllers.set(entry.id, compiled.controller);
     }
     speed = message.speed;
     postState();
@@ -117,7 +120,7 @@ scope.onmessage = (event) => {
   if (message.type === 'register') {
     const compiled = makeDecide(message.controller);
     if (compiled.ok) {
-      controllers.set(message.id, compiled.decide);
+      controllers.set(message.id, compiled.controller);
       scope.postMessage({ type: 'register_result', requestId: message.requestId, ok: true, reason: null });
     } else {
       scope.postMessage({

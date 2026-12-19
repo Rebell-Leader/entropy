@@ -486,3 +486,13 @@
 - T3: commits now log `timeToFirstFixSeconds` + `interventionId` only for the first commit of the search triggered by each round intervention; summary reports `fixed k of n` and median time to first fix; end-card tile label is "Median time to first fix" and shows the fixed count. Fixture log updated (3 commits, fixed 2 of 3, median 3.3s).
 - Tests: `tests/resilience.test.ts`, `tests/round.test.ts` updated/added (including NodeRolloutHost counterfactual pass-through). `npm run check` green (46 files, 399 tests).
 - Failed: first rounding test expected old per-window behavior; fixed to test total-ratio rounding/capping.
+
+## 2026-12-19 14:21 CET · obi · WP10 steps 1–5 (branch wp10-dispatch)
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Step 1: X2 static check now accepts exactly one `decide(obs)` plus optional `assign(unit, options, obs)` at top level and rejects a third function; `compileController` returns `{ decide, assign? }`; `WorkerSimHost.worker` and replay pass optional `assign` next to `decide`.
+- Step 2: `stepDispatch` builds eligible options (lane, qty, toSourceTicks, tripTicks, sourceStock, destFree, unitsOnLane), calls optional `assign` with frozen unit/options/obs (obs built at most once per tick), uses returned eligible lane/qty, null falls back to built-in rule, invalid/throw adds one controller fault and falls back. Policy controllers never have assign; hashes unchanged without assign. Added `tests/dispatch-assign.test.ts` unit + property checks.
+- Step 3: smoke test calls `assign` on snapshot idle units; fault budget denominator includes assign calls; added `assign_bad.js` fixture rejected by fault budget in NodeRolloutHost test.
+- Step 4: prompt documents `assign` and adds `server/fixtures/controllers/dispatch_example.js`; variant 3 says "write an assign function as well"; prompt snapshot updated.
+- Step 5: `npm run bench:sim` with example assign: 5.261 ms avg / 5.003 ms best per 1,200 tiny ticks (baseline no assign 1.258 ms avg); below 40 ms, no cache needed.
+- `npm run check` green (47 files, 407 tests).

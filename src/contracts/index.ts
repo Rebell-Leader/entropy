@@ -12,7 +12,15 @@ export type {
 
 export type { Settings, Cond, Rule, Policy } from './policy';
 
-export type { Obs, Controller, Decide } from './controller';
+export type {
+  Obs,
+  Controller,
+  Decide,
+  AssignUnit,
+  AssignOption,
+  Assign,
+  CompiledController,
+} from './controller';
 
 export type {
   PlayerCommand,
