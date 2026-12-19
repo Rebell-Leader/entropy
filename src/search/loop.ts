@@ -44,6 +44,7 @@ export type SearchLogRecord =
       candidateId: string;
       controllerId: string;
       forecastExports: number;
+      origin: Candidate['origin'];
     }
   | {
       type: 'controller.commit_rejected';
@@ -659,6 +660,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
           candidateId: generationBest.id,
           controllerId,
           forecastExports: winnerConfirm.summary.exports,
+          origin: generationBest.origin,
         });
         incumbentRollout = winnerConfirm.summary;
         if (

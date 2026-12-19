@@ -10,7 +10,9 @@ import {
   actualByWindowFromCheckpoints,
   formatRoundHeadline,
   liveRoundResilience,
+  liveRoundShipments,
   roundCardModel,
+  roundCardWording,
   roundInterventionsLeft,
   roundSecondsLeft,
   runRoundCounterfactual,
@@ -73,23 +75,69 @@ describe('chaos round helpers (WP9 steps 2–5, T1–T3)', () => {
         'Cut firm power 50% · 2 min',
         'Add 2 haulers',
       ],
+      normalShipments: 43,
+      unchangedShipments: 26,
+      actualShipments: 26,
+      commitsByOrigin: { model: 3, mutation: 0 },
+      firstRewriteSeconds: 2.4,
     });
     expect(formatRoundHeadline(summary!)).toBe('The factory held 60.5% of normal output.');
     expect(roundCardModel(summary!)).toEqual({
-      headline: 'The factory held 60.5% of normal output.',
-      withoutRewritesHeadline: 'Without the controller rewrites: 60.5%.',
-      percent: '60.5%',
-      worstStretch: '28.6%',
-      withoutRewrites: '60.5%',
-      withoutRewritesWorstStretch: '28.6%',
-      commits: '3',
-      medianTimeToFirstFix: '3.3s',
-      fixedLabel: 'fixed 2 of 3',
-      interventions: [
-        'Close Central bridge · 60 s',
-        'Cut firm power 50% · 2 min',
-        'Add 2 haulers',
+      line1: 'You destroyed 17 shipments.',
+      line2: 'The rewrites made no difference this round.',
+      bars: [
+        { key: 'unchanged', label: 'Unchanged controller', value: 26, widthPercent: 60 },
+        { key: 'withRewrites', label: 'With rewrites', value: 26, widthPercent: 60 },
+        { key: 'normal', label: 'Normal', value: 43, widthPercent: 100 },
       ],
+      firstRewrite: 'First rewrite after 2.4 s',
+      rewritesDeployed: '3 rewrites deployed: 3 written by the model, 0 from mutation search',
+      smallLine:
+        'Disruptions used: Close Central bridge · 60 s · Cut firm power 50% · 2 min · Add 2 haulers · worst 600 ticks 28.6%',
+    });
+  });
+
+  it('uses the five end-card wording cases', () => {
+    expect(roundCardWording(43, 43, 40)).toEqual({
+      line1: 'Your attack did not hurt the unchanged factory.',
+      line2: 'Try a different target.',
+    });
+    expect(roundCardWording(43, 25, 31)).toEqual({
+      line1: 'You destroyed 12 shipments.',
+      line2: 'The rewrites won back 6 of the 18 shipments your attack would have cost.',
+    });
+    expect(roundCardWording(43, 25, 25)).toEqual({
+      line1: 'You destroyed 18 shipments.',
+      line2: 'The rewrites made no difference this round.',
+    });
+    expect(roundCardWording(43, 25, 20)).toEqual({
+      line1: 'You destroyed 23 shipments.',
+      line2: 'The rewrites cost 5 more shipments than leaving the code alone.',
+    });
+    expect(roundCardWording(43, 25, 43)).toEqual({
+      line1: 'The factory lost nothing.',
+      line2: 'The rewrites won back 18 of the 18 shipments your attack would have cost.',
+    });
+  });
+
+  it('counts live shipments over completed windows for the HUD', () => {
+    expect(liveRoundShipments(fixtureLog, 2400, reference, reference, 2400)).toEqual({
+      actual: 0,
+      unchanged: 0,
+      normal: 0,
+      completedWindows: 0,
+    });
+    expect(liveRoundShipments(fixtureLog, 2400, reference, reference, 2500)).toEqual({
+      actual: 4,
+      unchanged: 4,
+      normal: 4,
+      completedWindows: 1,
+    });
+    expect(liveRoundShipments(fixtureLog, 2400, reference, reference, 4200)).toEqual({
+      actual: 26,
+      unchanged: 43,
+      normal: 43,
+      completedWindows: 18,
     });
   });
 
@@ -222,6 +270,11 @@ describe('chaos round helpers (WP9 steps 2–5, T1–T3)', () => {
       interventionCount: 1,
       medianTimeToFirstFixSeconds: 1.5,
       interventions: ['Add 2 haulers'],
+      normalShipments: 43,
+      unchangedShipments: 30,
+      actualShipments: 40,
+      commitsByOrigin: { model: 1, mutation: 0 },
+      firstRewriteSeconds: 1.5,
     });
     expect(useUiStore.getState().roundStatus).toBe('ended');
     expect(useUiStore.getState().roundSummary?.percent).toBe(90);
@@ -252,6 +305,11 @@ describe('chaos round helpers (WP9 steps 2–5, T1–T3)', () => {
       interventionCount: 1,
       medianTimeToFirstFixSeconds: 1.5,
       interventions: [],
+      normalShipments: 43,
+      unchangedShipments: 30,
+      actualShipments: 40,
+      commitsByOrigin: { model: 1, mutation: 0 },
+      firstRewriteSeconds: 1.5,
     });
     setClientSpeed(0);
     expect(useUiStore.getState().speed).toBe(0);

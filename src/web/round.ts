@@ -13,6 +13,12 @@ export const ROUND_TICKS = 1800;
 export const ROUND_INTERVENTIONS = 3;
 export const ROUND_WINDOW_TICKS = 100;
 
+export interface CommitsByOrigin {
+  model: number;
+  mutation: number;
+  heuristic?: number;
+}
+
 export interface RoundSummary {
   percent: number;
   worstStretchPercent: number;
@@ -23,6 +29,11 @@ export interface RoundSummary {
   interventionCount: number;
   medianTimeToFirstFixSeconds: number | null;
   interventions: string[];
+  normalShipments: number;
+  unchangedShipments: number | null;
+  actualShipments: number;
+  commitsByOrigin: CommitsByOrigin;
+  firstRewriteSeconds: number | null;
 }
 
 export async function runRoundReference(
@@ -67,43 +78,120 @@ export function formatRoundHeadline(summary: RoundSummary): string {
   return `The factory held ${summary.percent.toFixed(1)}% of normal output.`;
 }
 
+export interface RoundCardBar {
+  key: 'unchanged' | 'withRewrites' | 'normal';
+  label: string;
+  value: number;
+  widthPercent: number;
+}
+
 export interface RoundCardModel {
-  headline: string;
-  withoutRewritesHeadline: string;
-  percent: string;
-  worstStretch: string;
-  withoutRewrites: string;
-  withoutRewritesWorstStretch: string;
-  commits: string;
-  medianTimeToFirstFix: string;
-  fixedLabel: string;
-  interventions: string[];
+  line1: string;
+  line2: string;
+  bars: RoundCardBar[];
+  firstRewrite: string;
+  rewritesDeployed: string;
+  smallLine: string;
+}
+
+export interface RoundCardWording {
+  line1: string;
+  line2: string;
+}
+
+export function roundCardWording(
+  normal: number,
+  unchanged: number,
+  actual: number,
+): RoundCardWording {
+  if (normal - unchanged <= 0) {
+    return {
+      line1: 'Your attack did not hurt the unchanged factory.',
+      line2: 'Try a different target.',
+    };
+  }
+  const line1 =
+    actual >= normal ? 'The factory lost nothing.' : `You destroyed ${normal - actual} shipments.`;
+  let line2: string;
+  if (actual > unchanged) {
+    line2 = `The rewrites won back ${actual - unchanged} of the ${normal - unchanged} shipments your attack would have cost.`;
+  } else if (actual === unchanged) {
+    line2 = 'The rewrites made no difference this round.';
+  } else {
+    line2 = `The rewrites cost ${unchanged - actual} more shipments than leaving the code alone.`;
+  }
+  return { line1, line2 };
 }
 
 export function roundCardModel(summary: RoundSummary): RoundCardModel {
-  const withoutRewrites =
-    summary.withoutRewritesPercent === null
-      ? '—'
-      : `${summary.withoutRewritesPercent.toFixed(1)}%`;
-  const withoutRewritesWorst =
-    summary.withoutRewritesWorstStretchPercent === null
-      ? '—'
-      : `${summary.withoutRewritesWorstStretchPercent.toFixed(1)}%`;
+  const normal = summary.normalShipments;
+  const unchanged = summary.unchangedShipments ?? 0;
+  const actual = summary.actualShipments;
+  const wording = roundCardWording(normal, unchanged, actual);
+  const max = Math.max(1, normal, unchanged, actual);
+  const modelCount = summary.commitsByOrigin.model ?? 0;
+  const mutationCount = summary.commitsByOrigin.mutation ?? 0;
+  const total = summary.commits;
   return {
-    headline: formatRoundHeadline(summary),
-    withoutRewritesHeadline: `Without the controller rewrites: ${withoutRewrites}.`,
-    percent: `${summary.percent.toFixed(1)}%`,
-    worstStretch: `${summary.worstStretchPercent.toFixed(1)}%`,
-    withoutRewrites,
-    withoutRewritesWorstStretch: withoutRewritesWorst,
-    commits: String(summary.commits),
-    medianTimeToFirstFix:
-      summary.medianTimeToFirstFixSeconds === null
-        ? '—'
-        : `${summary.medianTimeToFirstFixSeconds.toFixed(1)}s`,
-    fixedLabel: `fixed ${summary.fixedInterventions} of ${summary.interventionCount}`,
-    interventions: summary.interventions.slice(),
+    line1: wording.line1,
+    line2: wording.line2,
+    bars: [
+      {
+        key: 'unchanged',
+        label: 'Unchanged controller',
+        value: unchanged,
+        widthPercent: Math.round((unchanged / max) * 100),
+      },
+      {
+        key: 'withRewrites',
+        label: 'With rewrites',
+        value: actual,
+        widthPercent: Math.round((actual / max) * 100),
+      },
+      {
+        key: 'normal',
+        label: 'Normal',
+        value: normal,
+        widthPercent: Math.round((normal / max) * 100),
+      },
+    ],
+    firstRewrite:
+      summary.firstRewriteSeconds === null
+        ? 'No rewrite was deployed'
+        : `First rewrite after ${summary.firstRewriteSeconds.toFixed(1)} s`,
+    rewritesDeployed: `${total} rewrite${total === 1 ? '' : 's'} deployed: ${modelCount} written by the model, ${mutationCount} from mutation search`,
+    smallLine: `Disruptions used: ${
+      summary.interventions.length === 0 ? 'None' : summary.interventions.join(' · ')
+    } · worst 600 ticks ${summary.worstStretchPercent.toFixed(1)}%`,
   };
+}
+
+export function liveRoundShipments(
+  records: RunLogRecord[],
+  startTick: number,
+  referenceByWindow: number[],
+  unchangedByWindow: number[] | null,
+  currentTick: number,
+): { actual: number; unchanged: number; normal: number; completedWindows: number } {
+  const completed = Math.max(
+    0,
+    Math.min(
+      referenceByWindow.length,
+      Math.floor((currentTick - startTick) / ROUND_WINDOW_TICKS),
+    ),
+  );
+  const endTick = startTick + completed * ROUND_WINDOW_TICKS;
+  const actualWindows = actualByWindowFromCheckpoints(records, startTick, endTick);
+  const unchangedSource = unchangedByWindow ?? referenceByWindow;
+  let actual = 0;
+  let unchanged = 0;
+  let normal = 0;
+  for (let i = 0; i < completed; i++) {
+    normal += referenceByWindow[i] ?? 0;
+    unchanged += unchangedSource[i] ?? 0;
+    actual += actualWindows[i] ?? 0;
+  }
+  return { actual, unchanged, normal, completedWindows: completed };
 }
 
 function checkpointExports(records: RunLogRecord[]): Map<number, number> {
@@ -201,6 +289,9 @@ export function summarizeRoundFromLog(records: RunLogRecord[]): RoundSummary | n
   const interventionIds = new Set<string>();
   let withoutRewritesPercent: number | null = null;
   let withoutRewritesWorstStretchPercent: number | null = null;
+  let unchangedShipments: number | null = null;
+  const commitsByOrigin: CommitsByOrigin = { model: 0, mutation: 0 };
+  const interventionOrder: string[] = [];
   for (let i = roundStartIndex + 1; i < records.length; i++) {
     const record = records[i]!;
     if (record.type === 'round.end') {
@@ -210,10 +301,22 @@ export function summarizeRoundFromLog(records: RunLogRecord[]): RoundSummary | n
       if (typeof record.withoutRewritesWorstStretchPercent === 'number') {
         withoutRewritesWorstStretchPercent = record.withoutRewritesWorstStretchPercent;
       }
+      if (typeof record.unchangedShipments === 'number') {
+        unchangedShipments = record.unchangedShipments;
+      }
       break;
     }
     if (record.type === 'controller.commit') {
       commits += 1;
+      const origin =
+        typeof record.origin === 'string'
+          ? record.origin
+          : typeof record.candidateId === 'string' && record.candidateId.includes('-mut-')
+            ? 'mutation'
+            : 'model';
+      if (origin === 'mutation') commitsByOrigin.mutation += 1;
+      else if (origin === 'heuristic') commitsByOrigin.heuristic = (commitsByOrigin.heuristic ?? 0) + 1;
+      else commitsByOrigin.model += 1;
       if (
         typeof record.timeToFirstFixSeconds === 'number' &&
         Number.isFinite(record.timeToFirstFixSeconds) &&
@@ -224,7 +327,10 @@ export function summarizeRoundFromLog(records: RunLogRecord[]): RoundSummary | n
         }
       }
     } else if (record.type === 'round.intervention') {
-      if (typeof record.id === 'string') interventionIds.add(record.id);
+      if (typeof record.id === 'string') {
+        interventionIds.add(record.id);
+        interventionOrder.push(record.id);
+      }
       if (typeof record.label === 'string') interventions.push(record.label);
     }
   }
@@ -233,6 +339,13 @@ export function summarizeRoundFromLog(records: RunLogRecord[]): RoundSummary | n
     if (interventionIds.has(id)) fixedTimes.push(seconds);
   }
   const interventionCount = Math.min(interventions.length, ROUND_INTERVENTIONS);
+  const firstInterventionId = interventionOrder[0] ?? null;
+  const firstRewriteSeconds =
+    firstInterventionId === null
+      ? null
+      : firstFixByIntervention.get(firstInterventionId) ?? null;
+  const normalShipments = referenceByWindow.reduce((sum, value) => sum + value, 0);
+  const actualShipments = actual.reduce((sum, value) => sum + value, 0);
   return {
     percent: score.percent,
     worstStretchPercent: score.worstStretchPercent,
@@ -243,6 +356,11 @@ export function summarizeRoundFromLog(records: RunLogRecord[]): RoundSummary | n
     interventionCount,
     medianTimeToFirstFixSeconds: medianOneDecimal(fixedTimes),
     interventions: interventions.slice(0, ROUND_INTERVENTIONS),
+    normalShipments,
+    unchangedShipments,
+    actualShipments,
+    commitsByOrigin,
+    firstRewriteSeconds,
   };
 }
 

@@ -20,9 +20,9 @@ describe('page palette and responsive layout (WP8 step 7)', () => {
     expect(styles).toContain('@media (min-width: 1600px)');
   });
 
-  it('keeps the round end card compact with five tiles and no scrollbar', () => {
+  it('keeps the round end card compact with three bars and no scrollbar', () => {
     expect(styles).toMatch(/\.round-card\s*\{[^}]*overflow:\s*hidden/);
-    expect(styles).toMatch(/\.round-card-stats\s*\{[^}]*grid-template-columns?:\s*repeat\(5/);
+    expect(styles).toMatch(/\.round-bar-row\s*\{[^}]*grid-template-columns/);
     expect(styles).not.toMatch(/\.round-card\s*\{[^}]*overflow-y:\s*auto/);
   });
 

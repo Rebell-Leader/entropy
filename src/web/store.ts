@@ -88,6 +88,7 @@ interface UiState {
   roundStartTick: number | null;
   roundEndTick: number | null;
   roundReferenceByWindow: number[] | null;
+  roundUnchangedByWindow: number[] | null;
   roundInterventions: RoundIntervention[];
   roundSummary: RoundSummary | null;
   roundStartedAt: number | null;
@@ -132,6 +133,7 @@ interface UiState {
     startedAt: number;
   }) => void;
   recordRoundIntervention: (intervention: RoundIntervention) => void;
+  setRoundUnchangedByWindow: (windows: number[] | null) => void;
   setRoundSearchInterventionId: (id: string | null) => void;
   finishRound: (summary: RoundSummary) => void;
   reset: () => void;
@@ -174,6 +176,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   roundStartTick: null,
   roundEndTick: null,
   roundReferenceByWindow: null,
+  roundUnchangedByWindow: null,
   roundInterventions: [],
   roundSummary: null,
   roundStartedAt: null,
@@ -276,6 +279,7 @@ export const useUiStore = create<UiState>((set, get) => ({
       roundStartTick: null,
       roundEndTick: null,
       roundReferenceByWindow: null,
+      roundUnchangedByWindow: null,
       roundInterventions: [],
       roundSummary: null,
       roundStartedAt: null,
@@ -288,6 +292,7 @@ export const useUiStore = create<UiState>((set, get) => ({
       roundStartTick: startTick,
       roundEndTick: endTick,
       roundReferenceByWindow: referenceByWindow,
+      roundUnchangedByWindow: referenceByWindow.slice(),
       roundInterventions: [],
       roundSummary: null,
       roundStartedAt: startedAt,
@@ -298,6 +303,8 @@ export const useUiStore = create<UiState>((set, get) => ({
     set((state) => ({
       roundInterventions: [...state.roundInterventions, intervention],
     })),
+  setRoundUnchangedByWindow: (roundUnchangedByWindow) =>
+    set({ roundUnchangedByWindow }),
   setRoundSearchInterventionId: (roundSearchInterventionId) =>
     set({ roundSearchInterventionId }),
   finishRound: (roundSummary) =>
@@ -341,6 +348,7 @@ export const useUiStore = create<UiState>((set, get) => ({
       roundStartTick: null,
       roundEndTick: null,
       roundReferenceByWindow: null,
+      roundUnchangedByWindow: null,
       roundInterventions: [],
       roundSummary: null,
       roundStartedAt: null,

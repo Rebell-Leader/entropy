@@ -527,3 +527,12 @@
 - Footer reduced to six controls: Run/Pause, speed select, primary "Chaos round", "Search now", one 3D/2D toggle, and "More"; More holds Low detail, Download log, Replay log, Reset factory. Round HUD hides the 4-min forecast and policy items while a round runs; candidate cards say "4-min forecast"; HUD/chart labels say shipments.
 - Verified in Chromium at 1280×720: panel 560×285 with no scrolling, one click starts a running round, More → Reset reopens the panel, one click Free play closes it, footer has 6 direct controls. `npm run check` green (47 files, 410 tests); `npm run build` succeeds.
 - Failed: nothing failed.
+
+## 2026-12-19 16:31 CET · obi · WP11 task 3 shipments against unchanged factory
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Round summary now tracks `normalShipments` (sum reference), `unchangedShipments` (counterfactual total), `actualShipments` (sum checkpoints), `commitsByOrigin` ({model, mutation}), and `firstRewriteSeconds` (first disruption's first commit). `controller.commit` log records now include candidate `origin`; fixture round log updated.
+- Live HUD shows `shipped A · unchanged factory U · normal N` over completed 100-tick windows. After each accepted disruption the client recomputes the default-controller counterfactual for all disruptions so far in the rollout worker and stores `exportsByWindow`; before the first disruption it equals the reference.
+- End card now shows the five wording cases (attack no damage, rewrites won back, no difference, rewrites cost, factory lost nothing), three horizontal bars for Unchanged controller / With rewrites / Normal, first rewrite time, rewrite counts by origin, disruptions used + worst 600 ticks, and "Try to do more damage" / "Download log". `round.end` records the four new fields.
+- Tests: five wording cases (including N 43, U 25, A 31 → destroyed 12 / won back 6 of 18), fixture-log recomputation and card model, live window shipments helper. `npm run check` green (47 files, 412 tests).
+- Failed: nothing failed.

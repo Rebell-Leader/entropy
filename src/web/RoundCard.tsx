@@ -14,41 +14,28 @@ export function RoundCard({
   return (
     <section className="round-card" role="dialog" aria-label="Chaos round result">
       <div className="round-card-eyebrow">Chaos round</div>
-      <h2 className="round-card-headline">{model.headline}</h2>
-      <p className="round-card-without">{model.withoutRewritesHeadline}</p>
-      <div className="round-card-stats">
-        <div>
-          <span>Resilience</span>
-          <strong>{model.percent}</strong>
-        </div>
-        <div>
-          <span>Worst 600 ticks</span>
-          <strong>{model.worstStretch}</strong>
-        </div>
-        <div>
-          <span>Controller commits</span>
-          <strong>{model.commits}</strong>
-        </div>
-        <div>
-          <span>Median time to first fix</span>
-          <strong>{model.medianTimeToFirstFix}</strong>
-          <em>{model.fixedLabel}</em>
-        </div>
-        <div>
-          <span>Without rewrites</span>
-          <strong>{model.withoutRewrites}</strong>
-          <em>worst {model.withoutRewritesWorstStretch}</em>
-        </div>
+      <h2 className="round-card-headline">{model.line1}</h2>
+      <p className="round-card-without">{model.line2}</p>
+      <div className="round-card-bars">
+        {model.bars.map((bar) => (
+          <div className="round-bar-row" key={bar.key}>
+            <span>{bar.label}</span>
+            <div className="round-bar-track">
+              <div
+                className={`round-bar-fill round-bar-${bar.key}`}
+                style={{ width: `${bar.widthPercent}%` }}
+              />
+            </div>
+            <strong>{bar.value}</strong>
+          </div>
+        ))}
       </div>
-      <div className="round-card-interventions">
-        <span>Interventions used:</span>
-        <p>
-          {model.interventions.length === 0 ? 'None' : model.interventions.join(' · ')}
-        </p>
-      </div>
+      <p className="round-card-first">{model.firstRewrite}</p>
+      <p className="round-card-rewrites">{model.rewritesDeployed}</p>
+      <p className="round-card-small">{model.smallLine}</p>
       <div className="round-card-actions">
         <button type="button" className="confirm" onClick={onPlayAgain}>
-          Play again
+          Try to do more damage
         </button>
         <button type="button" onClick={() => downloadRunLog()}>
           Download log

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { PlayerCommand } from '../contracts';
+import type { PlayerCommand, RolloutCommand } from '../contracts';
 import { resilience } from '../search';
 import { CandidateTray } from './CandidateTray';
 import { CodeView } from './CodeView';
@@ -36,7 +36,7 @@ import {
 import {
   ROUND_INTERVENTIONS,
   ROUND_TICKS,
-  liveRoundResilience,
+  liveRoundShipments,
   roundInterventionsLeft,
   roundSecondsLeft,
   summarizeRoundFromLog,
@@ -71,6 +71,7 @@ export function App(): React.ReactElement {
   const [startPanelOpen, setStartPanelOpen] = useState(true);
   const [moreOpen, setMoreOpen] = useState(false);
   const finishingRoundRef = useRef(false);
+  const counterfactualSeqRef = useRef(0);
   const tick = useUiStore((state) => state.tick);
   const speed = useUiStore((state) => state.speed);
   const providerLabel = useUiStore((state) => state.providerLabel);
@@ -90,6 +91,7 @@ export function App(): React.ReactElement {
   const roundStartTick = useUiStore((state) => state.roundStartTick);
   const roundEndTick = useUiStore((state) => state.roundEndTick);
   const roundReferenceByWindow = useUiStore((state) => state.roundReferenceByWindow);
+  const roundUnchangedByWindow = useUiStore((state) => state.roundUnchangedByWindow);
   const roundInterventions = useUiStore((state) => state.roundInterventions);
   const chartSamples = useUiStore((state) => state.chartSamples);
   const liveExportsPerMinute =
@@ -115,15 +117,13 @@ export function App(): React.ReactElement {
     roundStartTick !== null && roundEndTick !== null
       ? roundSecondsLeft(tick, roundEndTick)
       : 0;
-  const roundLive =
-    roundActive &&
-    roundStartTick !== null &&
-    roundReferenceByWindow !== null &&
-    state !== null
-      ? liveRoundResilience(
+  const roundShipments =
+    roundActive && roundStartTick !== null && roundReferenceByWindow !== null
+      ? liveRoundShipments(
           getRunLogRecords(),
           roundStartTick,
           roundReferenceByWindow,
+          roundUnchangedByWindow,
           tick,
         )
       : null;
@@ -163,6 +163,19 @@ export function App(): React.ReactElement {
       disposeSearchClient();
     };
   }, []);
+
+  async function refreshRoundCounterfactual(commands: RolloutCommand[]): Promise<void> {
+    counterfactualSeqRef.current += 1;
+    const seq = counterfactualSeqRef.current;
+    try {
+      const windows = await evaluateClientCounterfactual(getClientScenario(), commands, 1);
+      if (seq === counterfactualSeqRef.current) {
+        useUiStore.getState().setRoundUnchangedByWindow(windows);
+      }
+    } catch {
+      // Keep the previous counterfactual when the rollout worker is unavailable.
+    }
+  }
 
   async function previewCommand(command: PlayerCommand, label: string): Promise<void> {
     const current = getSimState();
@@ -260,6 +273,12 @@ export function App(): React.ReactElement {
           label,
           command: currentPreview.command,
         });
+        const updatedInterventions = useUiStore.getState().roundInterventions;
+        const commands: RolloutCommand[] = updatedInterventions.map((entry) => ({
+          tick: entry.effectiveTick,
+          cmd: entry.command,
+        }));
+        void refreshRoundCounterfactual(commands);
       } else {
         useUiStore.getState().setRoundSearchInterventionId(null);
       }
@@ -297,26 +316,33 @@ export function App(): React.ReactElement {
       tick: entry.effectiveTick,
       cmd: entry.command,
     }));
+    counterfactualSeqRef.current += 1;
+    const seq = counterfactualSeqRef.current;
+    let unchangedWindows = useUiStore.getState().roundUnchangedByWindow;
+    try {
+      const fresh = await evaluateClientCounterfactual(getClientScenario(), commands, 1);
+      unchangedWindows = fresh;
+      if (seq === counterfactualSeqRef.current) {
+        useUiStore.getState().setRoundUnchangedByWindow(fresh);
+      }
+    } catch {
+      // Keep the last counterfactual computed after an accepted disruption.
+    }
     let withoutRewritesPercent: number | null = null;
     let withoutRewritesWorstStretchPercent: number | null = null;
-    try {
-      const windows = await evaluateClientCounterfactual(
-        getClientScenario(),
-        commands,
-        1,
-      );
-      const score = resilience(windows, referenceByWindow);
+    let unchangedShipments: number | null = null;
+    if (unchangedWindows !== null) {
+      const score = resilience(unchangedWindows, referenceByWindow);
       withoutRewritesPercent = score.percent;
       withoutRewritesWorstStretchPercent = score.worstStretchPercent;
-    } catch {
-      withoutRewritesPercent = null;
-      withoutRewritesWorstStretchPercent = null;
+      unchangedShipments = unchangedWindows.reduce((sum, value) => sum + value, 0);
     }
     disposeSearchClient();
     const summary: RoundSummary = {
       ...baseSummary,
       withoutRewritesPercent,
       withoutRewritesWorstStretchPercent,
+      unchangedShipments,
     };
     appendRunLog({ type: 'round.end', tick: endTick, ...summary });
     useUiStore.getState().finishRound(summary);
@@ -347,6 +373,7 @@ export function App(): React.ReactElement {
       const current = getSimState();
       const startTick = current?.tick ?? 2400;
       const endTick = startTick + ROUND_TICKS;
+      counterfactualSeqRef.current += 1;
       useUiStore.getState().activateRound({
         startTick,
         endTick,
@@ -437,11 +464,12 @@ export function App(): React.ReactElement {
         {roundActive ? (
           <div className="metric round-metric">
             interventions left <strong>{interventionsLeft}</strong> · time left{' '}
-            <strong>{roundSeconds}s</strong> · output:{' '}
-            <strong>
-              {roundLive === null ? '…' : `${roundLive.percent.toFixed(1)}%`}
-            </strong>{' '}
-            of normal <span className="tag">live</span>
+            <strong>{roundSeconds}s</strong> · shipped{' '}
+            <strong>{roundShipments === null ? '…' : roundShipments.actual}</strong> ·
+            unchanged factory{' '}
+            <strong>{roundShipments === null ? '…' : roundShipments.unchanged}</strong> ·
+            normal <strong>{roundShipments === null ? '…' : roundShipments.normal}</strong>{' '}
+            <span className="tag">live</span>
           </div>
         ) : null}
         <div className="metric">{isDay ? 'day' : 'night'}</div>
