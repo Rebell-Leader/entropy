@@ -1,4 +1,9 @@
-import type { Controller, Decide, Envelope } from '../contracts';
+import type {
+  CompiledController,
+  Controller,
+  Decide,
+  Envelope,
+} from '../contracts';
 import { ControllerSchema } from '../contracts';
 import { getScenario } from '../scenarios';
 import { buildSplitRiverWarmStart } from '../scenarios/split-river';
@@ -41,7 +46,7 @@ const PHYSICS = { aetherite: null };
 
 export function replayRunLog(
   records: RunLogRecord[],
-  compileCode?: (source: string) => Decide,
+  compileCode?: (source: string) => CompiledController | Decide,
 ): ReplayResult {
   const start = records.find((record) => record.type === 'run.start');
   if (start === undefined) return fail('missing run.start record');
@@ -76,16 +81,21 @@ export function replayRunLog(
     if (parsed.success) controllers.set(record.id, parsed.data);
   }
 
-  const decides = new Map<string, Decide>();
+  const decides = new Map<string, CompiledController>();
   for (const [id, controller] of controllers) {
     if (controller.kind === 'policy') {
-      decides.set(id, policyController(controller.policy));
+      decides.set(id, { decide: policyController(controller.policy) });
     } else {
       if (compileCode === undefined) {
         return fail(`replay needs a worker compiler for code controller ${id}`);
       }
       try {
-        decides.set(id, compileCode(controller.code));
+        const compiled = compileCode(controller.code);
+        if (typeof compiled === 'function') {
+          decides.set(id, { decide: compiled });
+        } else {
+          decides.set(id, compiled);
+        }
       } catch (error) {
         return fail(
           `compile failed for ${id}: ${error instanceof Error ? error.message : String(error)}`,
@@ -151,8 +161,9 @@ export function replayRunLog(
         return fail(`command ${command.envelope.id} rejected at tick ${state.tick}: ${result.reason}`);
       }
     }
-    const decide = decides.get(state.controllerId) ?? (() => ({}));
-    tick(scenario, state, PHYSICS, decide);
+    const compiled = decides.get(state.controllerId);
+    const decide = compiled?.decide ?? (() => ({}));
+    tick(scenario, state, PHYSICS, decide, compiled?.assign);
     verifyCheckpoint();
   }
 
