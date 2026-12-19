@@ -378,3 +378,8 @@ Medians:
 - High detail: 160 frames in 5 s, average frame time 31.4 ms (32.0 fps), p95 66.7 ms, max 100 ms.
 - Low detail (shadows and chimney smoke off): 232 frames in 5 s, average frame time 21.6 ms (46.4 fps), p95 33.4 ms, max 116.6 ms.
 - This is a software-renderer measurement, not a laptop-GPU measurement; the 60 fps laptop target could not be verified in this environment. Low detail gives about 1.45× the frame rate here; shadow map was reduced from 2048 to 1024 and road dashes are instanced in the same pass.
+
+## 2026-12-19 13:50 CET · look at WP8, branch `wp8-visual` (reviewer)
+
+- Seen at 1,280 × 720 on localhost: distinct machine shapes, smelter smoke, vehicles with cargo, dashed roads, bridge rails, closed-bridge barrier with countdown, new palette.
+- Open: map occupies about 500 × 290 px of the screen; scene too dark; still reads as a top view; Iron mine label missing; command marker looks like an output collapse; a failed `/api/propose` (502, API server not running during this look) ends the search with no candidates. Sent through `build/STEER.md` items 1–6.
