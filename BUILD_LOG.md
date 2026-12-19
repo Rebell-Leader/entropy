@@ -450,3 +450,11 @@
 - Built 6: `runSearchLoop` uses `Promise.allSettled` for provider calls, logs `provider.error` and continues with mutations (fallback default policy parent if incumbent is code); `search-client` sets `modelUnavailable`, App shows "model unavailable" badge. Test: always-rejecting provider still commits a mutation candidate after a closure.
 - Verified: `npm run check` green (44 files, 384 tests); `npm run build` succeeds; Playwright at 1280×720 confirmed 8 machine labels (Iron mine present), bridge label, red command / green commit markers, tray/chart heights, provider-failure badge.
 - Failed: first provider-failure test committed `g1-heuristic` because default mode still offered heuristic candidate; set `heuristicMode: 'reference'` to match web search and assert mutation commit. Typecheck fixed defaultPolicyController return narrowing.
+
+## 2026-12-19 14:01 CET · obi · WP8 L1 layout fix (branch wp8-visual)
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Built: `.app-shell` is now a CSS grid with rows `auto minmax(0, 1fr) 90px auto auto`; stage takes the remaining row and fills height; chart row 90 px; candidate tray 170 px with cards and 36 px collapsed with title + hint on one line; map fit remains limiting-dimension contain with 3% margin. Added `tests/web-palette.test.ts` checks for grid rows and exact chart/tray heights.
+- Arithmetic check in Playwright at 1280×720: HUD 63 px, stage/canvas 488 px idle (≥450), footer 43 px; with cards stage/canvas 354 px (≥330); chart 90 px; idle tray 36 px, cards tray 170 px; canvas fills stage.
+- `npm run check` green (44 files, 385 tests); `npm run build` succeeds.
+- Failed: nothing failed.

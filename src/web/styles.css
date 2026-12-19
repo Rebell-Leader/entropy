@@ -37,10 +37,10 @@ body,
 }
 
 .app-shell {
-  display: flex;
-  flex-direction: column;
+  display: grid;
   height: 100vh;
   min-height: 480px;
+  grid-template-rows: auto minmax(0, 1fr) 90px auto auto;
   background: var(--bg);
 }
 
@@ -99,8 +99,8 @@ body,
 }
 
 .stage {
-  flex: 1;
   min-height: 0;
+  height: 100%;
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr) 340px;
   overflow: hidden;
@@ -115,6 +115,7 @@ body,
   position: relative;
   min-width: 0;
   min-height: 0;
+  height: 100%;
   overflow: hidden;
 }
 
@@ -369,7 +370,6 @@ body,
   border-top: 1px solid var(--border);
   padding: 8px 14px 10px;
   height: 170px;
-  flex: 0 0 170px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -378,12 +378,26 @@ body,
 
 .candidate-tray.collapsed {
   height: 36px;
-  flex: 0 0 36px;
   padding: 6px 14px;
+  justify-content: center;
 }
 
 .candidate-tray.collapsed .candidate-list {
   display: none;
+}
+
+.candidate-tray.collapsed .tray-header {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.tray-hint {
+  color: var(--text-muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tray-header {
@@ -861,8 +875,8 @@ body,
 }
 
 .live-chart {
-  flex: 0 0 90px;
   height: 90px;
+  min-height: 0;
   background: var(--surface);
   border-top: 1px solid var(--border);
   padding: 4px 14px 3px;

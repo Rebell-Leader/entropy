@@ -92,6 +92,9 @@ export function CandidateTray(): React.ReactElement {
           {searchStatus}
           {searchMessage === null ? '' : ` · ${searchMessage}`}
         </span>
+        {collapsed ? (
+          <span className="tray-hint">Close a crossing or run a search to fill the tray.</span>
+        ) : null}
         {referenceMode ? (
           <span className="reference-line">hand-written reference: {referenceValue}</span>
         ) : null}

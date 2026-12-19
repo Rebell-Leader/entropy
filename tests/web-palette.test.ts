@@ -19,4 +19,14 @@ describe('page palette and responsive layout (WP8 step 7)', () => {
     expect(styles).toContain('@media (max-width: 1439px)');
     expect(styles).toContain('@media (min-width: 1600px)');
   });
+
+  it('uses the L1 grid rows and exact chart/tray heights', () => {
+    expect(styles).toMatch(/\.app-shell\s*\{[^}]*display:\s*grid/);
+    expect(styles).toMatch(
+      /\.app-shell\s*\{[^}]*grid-template-rows:\s*auto minmax\(0, 1fr\) 90px auto auto/,
+    );
+    expect(styles).toMatch(/\.live-chart\s*\{[^}]*height:\s*90px/);
+    expect(styles).toMatch(/\.candidate-tray\s*\{[^}]*height:\s*170px/);
+    expect(styles).toMatch(/\.candidate-tray\.collapsed\s*\{[^}]*height:\s*36px/);
+  });
 });
