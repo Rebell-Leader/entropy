@@ -380,6 +380,34 @@ describe('web client fixes (steer 2026-12-18 A)', () => {
     expect(useUiStore.getState().modelUnavailable).toBe(false);
   });
 
+  it('keeps the last committed candidate current across a new search', () => {
+    useUiStore.getState().reset();
+    const store = useUiStore.getState();
+    store.beginSearch(1000, true);
+    const live = candidate({ id: 'g1-model-0-0', status: 'winner', rollout: {
+      exports: 37,
+      exportsByWindow: [10, 10, 10],
+      minBatteryPct: 40,
+      stalledUnitTicks: 0,
+      energyPerExport: 1,
+      machines: [],
+      lanes: [],
+      crossings: [],
+      finalHash: '00000000',
+    } });
+    store.upsertCandidate(live);
+    store.recordCandidateForecast(live.id, 37);
+    store.setLiveCandidate(live);
+    store.beginSearch(2000, true);
+    expect(useUiStore.getState().liveCandidate?.id).toBe('g1-model-0-0');
+    expect(useUiStore.getState().candidateForecasts['g1-model-0-0']).toBe(37);
+    expect(candidateDisplayStatus(live, useUiStore.getState().liveCandidate?.id ?? null)).toBe(
+      'winner',
+    );
+    useUiStore.getState().reset();
+    expect(useUiStore.getState().liveCandidate).toBeNull();
+  });
+
   it('formats generation, seconds since command and sparkline points', () => {
     expect(candidateTimingLabel(candidate({ generation: 3 }), 1.234)).toBe('gen 3 · +1.2s');
     expect(candidateTimingLabel(candidate({ generation: 0, origin: 'incumbent' }), null)).toBe(

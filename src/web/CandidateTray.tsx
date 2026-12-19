@@ -55,6 +55,7 @@ export function CandidateTray(): React.ReactElement {
   const referenceMode = useUiStore((state) => state.referenceMode);
   const heuristicReferenceExports = useUiStore((state) => state.heuristicReferenceExports);
   const candidateForecasts = useUiStore((state) => state.candidateForecasts);
+  const liveCandidate = useUiStore((state) => state.liveCandidate);
   const selectedCandidateId = useUiStore((state) => state.selectedCandidateId);
   const selectCandidate = useUiStore((state) => state.selectCandidate);
   const commitForecast = useUiStore((state) => state.commitForecast);
@@ -71,9 +72,15 @@ export function CandidateTray(): React.ReactElement {
   const originAt = searchStartedAt ?? lastCommandAt;
   const secondsSinceCommand = originAt === null ? null : Math.max(0, (now - originAt) / 1000);
   const incumbent = candidates.find((candidate) => candidate.origin === 'incumbent') ?? null;
-  const visibleCandidates = sortCandidatesForTray(
-    candidates.filter((candidate) => candidate.origin !== 'incumbent'),
-  );
+  const trayCandidates = candidates.filter((candidate) => candidate.origin !== 'incumbent');
+  if (
+    liveCandidate !== null &&
+    !trayCandidates.some((candidate) => candidate.id === liveCandidate.id)
+  ) {
+    trayCandidates.push(liveCandidate);
+  }
+  const visibleCandidates = sortCandidatesForTray(trayCandidates);
+  const liveCandidateId = liveCandidate?.id ?? null;
   const referenceValue =
     heuristicReferenceExports !== null
       ? String(heuristicReferenceExports)
@@ -89,8 +96,9 @@ export function CandidateTray(): React.ReactElement {
         <strong>Candidate futures</strong>
         <span className={`search-status search-${searchStatus}`}>
           {collapsed ? '· ' : ''}
-          {searchStatus}
-          {searchMessage === null ? '' : ` · ${searchMessage}`}
+          {searchStatus === 'stopped'
+            ? (searchMessage ?? 'search stopped')
+            : `${searchStatus}${searchMessage === null ? '' : ` · ${searchMessage}`}`}
         </span>
         {collapsed ? (
           <span className="tray-hint">Close a crossing or run a search to fill the tray.</span>
@@ -106,7 +114,6 @@ export function CandidateTray(): React.ReactElement {
           </div>
         ) : (
           visibleCandidates.map((candidate) => {
-            const liveCandidateId = commitForecast?.candidateId ?? null;
             const displayStatus = candidateDisplayStatus(candidate, liveCandidateId);
             const actual =
               commitForecast?.candidateId === candidate.id

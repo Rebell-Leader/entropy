@@ -486,3 +486,12 @@
 - T3: commits now log `timeToFirstFixSeconds` + `interventionId` only for the first commit of the search triggered by each round intervention; summary reports `fixed k of n` and median time to first fix; end-card tile label is "Median time to first fix" and shows the fixed count. Fixture log updated (3 commits, fixed 2 of 3, median 3.3s).
 - Tests: `tests/resilience.test.ts`, `tests/round.test.ts` updated/added (including NodeRolloutHost counterfactual pass-through). `npm run check` green (46 files, 399 tests).
 - Failed: first rounding test expected old per-window behavior; fixed to test total-ratio rounding/capping.
+
+## 2026-12-19 14:40 CET · obi · U1–U3 fixes on master
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- U1: search controller and commit ids now include the search snapshot tick (`ctrl_${rev0}_${s0.tick}_${attempt}_${generation}_${candidateId}`, same for `commit_...`). `LocalSimHost.register` and `WorkerSimHost.worker` refuse an already-registered id with `duplicate_controller_id` without replacing the active entry. Added tests: two searches at one revision commit with distinct controller ids; duplicate register refusal (LocalSimHost + worker module); replay of a two-search one-revision log reproduces final hash. Tray now shows `search stopped: commit rejected (reason)` with status `stopped`, and `liveCandidate` persists across searches so the last committed card stays marked current (forecast preserved; CodeView uses live candidate id).
+- U2: round end card is compact (640 px max width, 8 px padding, five stats tiles in one row, single-line interventions joined by ` · `, overflow hidden) so Play again is visible at 1280×720 without scrolling.
+- U3: command preview queue line uses the previewed `close_crossing` command target and names it (e.g., "South bridge queue now 4"); omitted for commands without a crossing target.
+- Verified: `npm run check` green (46 files, 405 tests); browser check at 1280×720 showed "South bridge queue now 0" matching HUD queue.
+- Failed: first replay test ticked with the new controller one tick before its set_controller became effective; fixed the test's live decide selection to match replay.

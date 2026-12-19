@@ -13,7 +13,7 @@ export interface CodeViewProps {
 export function CodeView({ open, onToggle }: CodeViewProps): React.ReactElement {
   const candidates = useUiStore((state) => state.candidates);
   const selectedCandidateId = useUiStore((state) => state.selectedCandidateId);
-  const liveCandidateId = useUiStore((state) => state.commitForecast?.candidateId ?? null);
+  const liveCandidateId = useUiStore((state) => state.liveCandidate?.id ?? null);
   if (!open) {
     return (
       <aside className="code-view code-view-collapsed">

@@ -16,7 +16,7 @@ export interface RoundIntervention {
 }
 
 export type SimSpeed = 0 | 1 | 2 | 4;
-export type SearchStatus = 'idle' | 'searching' | 'done' | 'aborted' | 'error';
+export type SearchStatus = 'idle' | 'searching' | 'done' | 'aborted' | 'stopped' | 'error';
 export type ReplayStatus = 'idle' | 'replaying' | 'ok' | 'failed';
 export const COMMIT_BANNER_MS = 6000;
 
@@ -69,6 +69,7 @@ interface UiState {
   heuristicReferenceExports: number | null;
   candidates: Candidate[];
   candidateForecasts: Record<string, number>;
+  liveCandidate: Candidate | null;
   incumbentExports: number | null;
   selectedCandidateId: string | null;
   lastCommandAt: number | null;
@@ -109,6 +110,7 @@ interface UiState {
   beginSearch: (at: number, referenceMode: boolean) => void;
   upsertCandidate: (candidate: Candidate) => void;
   recordCandidateForecast: (candidateId: string, forecastExports: number) => void;
+  setLiveCandidate: (candidate: Candidate | null) => void;
   setHeuristicReference: (exports: number | null) => void;
   selectCandidate: (id: string | null) => void;
   markCommandAccepted: (at: number) => void;
@@ -153,6 +155,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   heuristicReferenceExports: null,
   candidates: [],
   candidateForecasts: {},
+  liveCandidate: null,
   incumbentExports: null,
   selectedCandidateId: null,
   lastCommandAt: null,
@@ -193,18 +196,22 @@ export const useUiStore = create<UiState>((set, get) => ({
       incumbentExports,
     }),
   beginSearch: (at, referenceMode) =>
-    set({
+    set((state) => ({
       searchStatus: 'searching',
       searchMessage: 'searching candidates…',
       searchStartedAt: at,
       referenceMode,
       heuristicReferenceExports: null,
       candidates: [],
-      candidateForecasts: {},
+      candidateForecasts:
+        state.liveCandidate !== null &&
+        state.candidateForecasts[state.liveCandidate.id] !== undefined
+          ? { [state.liveCandidate.id]: state.candidateForecasts[state.liveCandidate.id]! }
+          : {},
       incumbentExports: null,
       selectedCandidateId: null,
       modelUnavailable: false,
-    }),
+    })),
   upsertCandidate: (candidate) => {
     const current = get().candidates;
     const index = current.findIndex((entry) => entry.id === candidate.id);
@@ -221,6 +228,7 @@ export const useUiStore = create<UiState>((set, get) => ({
     set((state) => ({
       candidateForecasts: { ...state.candidateForecasts, [candidateId]: forecastExports },
     })),
+  setLiveCandidate: (liveCandidate) => set({ liveCandidate }),
   setHeuristicReference: (heuristicReferenceExports) => set({ heuristicReferenceExports }),
   selectCandidate: (selectedCandidateId) => set({ selectedCandidateId }),
   markCommandAccepted: (at) =>
@@ -272,6 +280,7 @@ export const useUiStore = create<UiState>((set, get) => ({
       roundSummary: null,
       roundStartedAt: null,
       roundSearchInterventionId: null,
+      liveCandidate: null,
     }),
   activateRound: ({ startTick, endTick, referenceByWindow, startedAt }) =>
     set({
@@ -283,6 +292,7 @@ export const useUiStore = create<UiState>((set, get) => ({
       roundSummary: null,
       roundStartedAt: startedAt,
       roundSearchInterventionId: null,
+      liveCandidate: null,
     }),
   recordRoundIntervention: (intervention) =>
     set((state) => ({
@@ -311,6 +321,7 @@ export const useUiStore = create<UiState>((set, get) => ({
       heuristicReferenceExports: null,
       candidates: [],
       candidateForecasts: {},
+      liveCandidate: null,
       incumbentExports: null,
       selectedCandidateId: null,
       lastCommandAt: null,

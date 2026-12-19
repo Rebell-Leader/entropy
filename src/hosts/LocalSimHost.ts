@@ -53,6 +53,9 @@ export class LocalSimHost implements SimHost {
     id: string,
     controller: Controller,
   ): Promise<{ ok: boolean; reason: string | null }> {
+    if (this.controllers.has(id)) {
+      return { ok: false, reason: 'duplicate_controller_id' };
+    }
     const parsed = ControllerSchema.safeParse(controller);
     if (!parsed.success) return { ok: false, reason: 'invalid_controller' };
     if (parsed.data.kind === 'code') {

@@ -242,3 +242,64 @@ describe('WorkerSimHost (WP5 step 4, X9)', () => {
     host.dispose();
   }, 20_000);
 });
+
+describe('WorkerSimHost.worker controller registration (U1)', () => {
+  it('refuses a duplicate controller id and keeps the existing entry', async () => {
+    const messages: unknown[] = [];
+    const scope = globalThis as unknown as {
+      postMessage: ((message: unknown) => void) | undefined;
+      onmessage: ((event: { data: unknown }) => void) | null;
+    };
+    const previousPost = scope.postMessage;
+    const previousOn = scope.onmessage;
+    scope.postMessage = (message: unknown) => messages.push(message);
+    try {
+      await import('../src/hosts/WorkerSimHost.worker');
+      const controller = {
+        kind: 'policy' as const,
+        policy: {
+          v: 1 as const,
+          name: 'active',
+          base: defaultSettings(splitRiverScenario),
+          rules: [],
+        },
+      };
+      scope.onmessage!({
+        data: {
+          type: 'start',
+          scenario: splitRiverScenario,
+          seed: 1,
+          snapshot: null,
+          controllers: [{ id: 'default', controller }],
+          speed: 0,
+        },
+      });
+      messages.length = 0;
+      scope.onmessage!({
+        data: {
+          type: 'register',
+          requestId: 77,
+          id: 'default',
+          controller: {
+            kind: 'policy',
+            policy: {
+              v: 1,
+              name: 'replacement',
+              base: { ...defaultSettings(splitRiverScenario), backup: { enabled: true, minBatteryPct: 0 } },
+              rules: [],
+            },
+          },
+        },
+      });
+      expect(messages).toContainEqual({
+        type: 'register_result',
+        requestId: 77,
+        ok: false,
+        reason: 'duplicate_controller_id',
+      });
+    } finally {
+      scope.postMessage = previousPost;
+      scope.onmessage = previousOn;
+    }
+  });
+});

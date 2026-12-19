@@ -115,6 +115,15 @@ scope.onmessage = (event) => {
     return;
   }
   if (message.type === 'register') {
+    if (controllers.has(message.id)) {
+      scope.postMessage({
+        type: 'register_result',
+        requestId: message.requestId,
+        ok: false,
+        reason: 'duplicate_controller_id',
+      });
+      return;
+    }
     const compiled = makeDecide(message.controller);
     if (compiled.ok) {
       controllers.set(message.id, compiled.decide);

@@ -199,6 +199,7 @@ function handleSearchLog(record: SearchLogRecord): void {
     });
     if (store.timeToFixSeconds === null) store.setTimeToFix(timeToFixSeconds);
     const candidate = store.candidates.find((entry) => entry.id === record.candidateId);
+    if (candidate !== undefined) store.setLiveCandidate(candidate);
     store.showCommitBanner({
       candidateId: record.candidateId,
       origin: candidate?.origin ?? 'model',
@@ -289,9 +290,11 @@ function updateSearchResult(result: SearchResult): void {
   const status =
     result.status === 'aborted'
       ? 'aborted'
-      : result.status === 'commit_rejected' || result.status === 'stale'
-        ? 'error'
-        : 'done';
+      : result.status === 'commit_rejected'
+        ? 'stopped'
+        : result.status === 'stale'
+          ? 'error'
+          : 'done';
   const initialIncumbent = result.candidates.find(
     (candidate) => candidate.origin === 'incumbent',
   );
@@ -302,7 +305,9 @@ function updateSearchResult(result: SearchResult): void {
     message:
       result.status === 'committed'
         ? `committed ${result.commits.length} controller${result.commits.length === 1 ? '' : 's'}`
-        : result.reason ?? result.status.replace('_', ' '),
+        : result.status === 'commit_rejected'
+          ? `search stopped: commit rejected (${result.reason ?? 'unknown'})`
+          : result.reason ?? result.status.replace('_', ' '),
     candidates: result.candidates,
     incumbentExports,
   });
@@ -333,6 +338,10 @@ function updateSearchResult(result: SearchResult): void {
     );
   }
   if (result.commit !== null) {
+    const live = result.candidates.find(
+      (candidate) => candidate.id === result.commit!.candidateId,
+    );
+    if (live !== undefined) store.setLiveCandidate(live);
     store.setForecast(result.commit.confirm.winner.exports);
     store.setCommitForecast({
       candidateId: result.commit.candidateId,

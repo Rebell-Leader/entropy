@@ -34,23 +34,17 @@ export function RoundCard({
           <strong>{model.medianTimeToFirstFix}</strong>
           <em>{model.fixedLabel}</em>
         </div>
-        <div className="round-card-tile-wide">
+        <div>
           <span>Without rewrites</span>
           <strong>{model.withoutRewrites}</strong>
-          <em>worst 600 ticks {model.withoutRewritesWorstStretch}</em>
+          <em>worst {model.withoutRewritesWorstStretch}</em>
         </div>
       </div>
       <div className="round-card-interventions">
-        <span>Interventions used</span>
-        {model.interventions.length === 0 ? (
-          <p>None</p>
-        ) : (
-          <ol>
-            {model.interventions.map((label, index) => (
-              <li key={`${label}-${index}`}>{label}</li>
-            ))}
-          </ol>
-        )}
+        <span>Interventions used:</span>
+        <p>
+          {model.interventions.length === 0 ? 'None' : model.interventions.join(' · ')}
+        </p>
       </div>
       <div className="round-card-actions">
         <button type="button" className="confirm" onClick={onPlayAgain}>

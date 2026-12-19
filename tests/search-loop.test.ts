@@ -332,6 +332,63 @@ describe('search loop (WP3 step 6)', () => {
     rolloutHost.dispose();
   }, 20_000);
 
+  it('commits two searches at the same revision with distinct controller and commit ids', async () => {
+    const host = new MemorySimHost(splitRiverScenario, closedWorld());
+    const rolloutHost = new NodeRolloutHost(splitRiverScenario);
+    const provider: Provider = {
+      id: 'repeat',
+      async propose() {
+        return {
+          proposals: [
+            {
+              code: congestionSource,
+              diagnosis: 'repeat closure fix',
+              expect: 'recover output',
+            },
+          ],
+          provider: 'repeat',
+          model: 'test',
+          ttftMs: 0,
+          latencyMs: 0,
+          usage: { prompt: 0, cached: 0, completion: 0 },
+        };
+      },
+    };
+    const run = () =>
+      runSearchLoop({
+        scenario: splitRiverScenario,
+        simHost: host,
+        rolloutHost,
+        provider,
+        heuristic: congestionHeuristic,
+        heuristicMode: 'reference',
+        horizon: 1200,
+        maxGenerations: 1,
+        providerCalls: 1,
+        mutations: 0,
+      });
+    const revision = host.world.revision;
+    const first = await run();
+    expect(first.commit?.result.ok).toBe(true);
+    expect(host.world.revision).toBe(revision);
+    tick(splitRiverScenario, host.world, { aetherite: null }, () => ({}));
+    const second = await run();
+    expect(second.commit?.result.ok).toBe(true);
+    expect(host.world.revision).toBe(revision);
+    expect(first.commit?.candidateId).toBe('g1-model-0-0');
+    expect(second.commit?.candidateId).toBe('g1-model-0-0');
+    expect(first.commit?.controllerId).not.toBe(second.commit?.controllerId);
+    expect(first.commit?.controllerId).toContain('_2402_');
+    expect(second.commit?.controllerId).toContain('_2403_');
+    const registered = [
+      ...first.logs.filter((r) => r.type === 'controller.register'),
+      ...second.logs.filter((r) => r.type === 'controller.register'),
+    ].map((r) => (r.type === 'controller.register' ? r.id : ''));
+    expect(new Set(registered).size).toBe(registered.length);
+    expect(registered).toHaveLength(2);
+    rolloutHost.dispose();
+  }, 20_000);
+
   it('returns aborted when the external signal is already aborted', async () => {
     const host = new MemorySimHost(splitRiverScenario, closedWorld());
     const rolloutHost = new NodeRolloutHost(splitRiverScenario);

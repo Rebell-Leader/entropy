@@ -557,7 +557,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
           continue;
         }
 
-        const controllerId = `ctrl_${rev0}_${attempt}_${generation}_${generationBest.id}`;
+        const controllerId = `ctrl_${rev0}_${s0.tick}_${attempt}_${generation}_${generationBest.id}`;
         const registration = await simHost.register(controllerId, generationBest.controller);
         await ensureRevision();
         if (!registration.ok) {
@@ -591,7 +591,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
         });
 
         const envelope: Envelope = {
-          id: `commit_${rev0}_${attempt}_${generation}_${generationBest.id}`,
+          id: `commit_${rev0}_${s0.tick}_${attempt}_${generation}_${generationBest.id}`,
           expectedRevision: rev0,
           cmd: {
             kind: 'set_controller',

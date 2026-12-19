@@ -27,6 +27,40 @@ describe('LocalSimHost (docs/08 §4)', () => {
     host.dispose();
   });
 
+  it('refuses a second controller under an existing id and keeps the active decide', async () => {
+    const host = new LocalSimHost();
+    host.setSpeed(0);
+    await host.start({ scenarioId: 'split-river', seed: 1, snapshot: null });
+    const active = {
+      kind: 'policy' as const,
+      policy: {
+        v: 1 as const,
+        name: 'active',
+        base: defaultSettings(splitRiverScenario),
+        rules: [],
+      },
+    };
+    const replacement = {
+      kind: 'policy' as const,
+      policy: {
+        v: 1 as const,
+        name: 'replacement',
+        base: { ...defaultSettings(splitRiverScenario), backup: { enabled: true, minBatteryPct: 0 } },
+        rules: [],
+      },
+    };
+    expect(await host.register('default', active)).toEqual({ ok: true, reason: null });
+    expect(await host.register('default', replacement)).toEqual({
+      ok: false,
+      reason: 'duplicate_controller_id',
+    });
+    host.step();
+    const snap = await host.snapshot();
+    expect(snap.controllerId).toBe('default');
+    expect(snap.settings.backup.enabled).toBe(false);
+    host.dispose();
+  });
+
   it('accepts a command and delivers state callbacks in tick order', async () => {
     const host = new LocalSimHost();
     host.setSpeed(0);

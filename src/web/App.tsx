@@ -514,11 +514,15 @@ export function App(): React.ReactElement {
                 <strong>+{preview.previewExports}</strong> over {preview.horizon} ticks (next 4
                 min) <span className="tag">forecast</span>
               </div>
-              {selectedEntity.kind === 'crossing' ? (
+              {preview.command.kind === 'close_crossing' ? (
                 <div>
-                  queue now{' '}
+                  {entityDisplayName('crossing', preview.command.target)} queue now{' '}
                   <strong>
-                    {crossingQueueCount(scenario, state ?? getSimState()!, selectedEntity.id)}
+                    {crossingQueueCount(
+                      scenario,
+                      state ?? getSimState()!,
+                      preview.command.target,
+                    )}
                   </strong>{' '}
                   <span className="tag">live</span>
                 </div>

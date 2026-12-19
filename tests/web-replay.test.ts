@@ -101,6 +101,85 @@ describe('run log replay (WP5 step 7)', () => {
     expect(result.mismatches[0]!.tick).toBe(2600);
   });
 
+  it('replays two searches at one revision with distinct ids and reproduces the final hash', () => {
+    const scenario = splitRiverScenario;
+    const state = fork(buildSplitRiverWarmStart(1));
+    const revision = state.revision;
+    const records: RunLogRecord[] = [
+      {
+        type: 'run.start',
+        scenarioId: 'split-river',
+        scenarioVersion: 1,
+        engineVersion: '0.1.0',
+        seed: 1,
+        provider: 'fixture',
+      },
+      { type: 'checkpoint', tick: state.tick, hash: hash(state), exports: state.exports },
+    ];
+    const defaultPolicy: Policy = {
+      v: 1,
+      name: 'default',
+      base: defaultSettings(scenario),
+      rules: [],
+    };
+    const policyA: Policy = {
+      v: 1,
+      name: 'a',
+      base: defaultSettings(scenario),
+      rules: [],
+    };
+    const policyB: Policy = {
+      v: 1,
+      name: 'b',
+      base: { ...defaultSettings(scenario), backup: { enabled: true, minBatteryPct: 0 } },
+      rules: [],
+    };
+    const decideDefault = policyController(defaultPolicy);
+    const decideA = policyController(policyA);
+    const decideB = policyController(policyB);
+    const decideFor = (id: string) =>
+      id === 'ctrl_1_2400_1_1_g1-model-0-0'
+        ? decideA
+        : id === 'ctrl_1_2420_1_1_g1-model-0-0'
+          ? decideB
+          : decideDefault;
+    const idA = 'ctrl_1_2400_1_1_g1-model-0-0';
+    const idB = 'ctrl_1_2420_1_1_g1-model-0-0';
+    records.push({ type: 'controller.register', id: idA, controller: { kind: 'policy', policy: policyA } });
+    const envA: Envelope = {
+      id: 'commit_1_2400_1_1_g1-model-0-0',
+      expectedRevision: revision,
+      cmd: { kind: 'set_controller', controllerId: idA, candidateId: 'g1-model-0-0' },
+    };
+    const resA = applyCommand(scenario, state, envA);
+    expect(resA.ok).toBe(true);
+    records.push({ type: 'command', tick: state.tick, envelope: envA, result: resA });
+    for (let t = 0; t < 20; t++) {
+      tick(scenario, state, PHYSICS, decideFor(state.controllerId));
+    }
+    records.push({ type: 'checkpoint', tick: state.tick, hash: hash(state), exports: state.exports });
+    expect(state.revision).toBe(revision);
+
+    records.push({ type: 'controller.register', id: idB, controller: { kind: 'policy', policy: policyB } });
+    const envB: Envelope = {
+      id: 'commit_1_2420_1_1_g1-model-0-0',
+      expectedRevision: revision,
+      cmd: { kind: 'set_controller', controllerId: idB, candidateId: 'g1-model-0-0' },
+    };
+    const resB = applyCommand(scenario, state, envB);
+    expect(resB.ok).toBe(true);
+    records.push({ type: 'command', tick: state.tick, envelope: envB, result: resB });
+    for (let t = 0; t < 20; t++) {
+      tick(scenario, state, PHYSICS, decideFor(state.controllerId));
+    }
+    records.push({ type: 'checkpoint', tick: state.tick, hash: hash(state), exports: state.exports });
+
+    const result = replayRunLog(records);
+    expect(result.ok).toBe(true);
+    expect(result.checked).toBe(3);
+    expect(result.mismatches).toEqual([]);
+  });
+
   it('fails cleanly without a run.start record', () => {
     const result = replayRunLog([]);
     expect(result.ok).toBe(false);
