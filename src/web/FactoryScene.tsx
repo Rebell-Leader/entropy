@@ -14,10 +14,14 @@ import {
   ROAD_DASH_LENGTH,
   SCENE_LIGHT_POSITION,
   SCENE_LIGHT_TARGET,
+  BATTERY_BAR_COUNT,
   BELT_LUMP_COUNT,
+  POWER_SCENERY_X,
+  POWER_SCENERY_Z,
   SCENE_SHADOW_EXTENT,
   SCENE_SHADOW_MAP_SIZE,
   bankSpecs,
+  batteryLitBars,
   beltLumpPhase,
   cargoColor,
   crossingDisplayName,
@@ -29,6 +33,7 @@ import {
   machineDisplayName,
   machineStatusColor,
   machineStatusWord,
+  nightDimmedIntensity,
   roadDashOffsets,
   sceneCameraPosition,
   sceneCameraZoom,
@@ -315,6 +320,67 @@ function BeltLumps({ scenario }: { scenario: Scenario }): React.ReactElement {
   );
 }
 
+function PowerScenery({
+  isDay,
+  batteryPct,
+}: {
+  isDay: boolean;
+  batteryPct: number;
+}): React.ReactElement {
+  const litBars = batteryLitBars(batteryPct);
+  const panelColor = isDay ? '#1e3a5f' : '#080d15';
+  const panelEmissive = isDay ? '#0b1e33' : '#000000';
+  return (
+    <group position={[POWER_SCENERY_X, 0, POWER_SCENERY_Z]}>
+      <group position={[-1.15, 0, 0]}>
+        {[-0.52, 0.52].map((x, index) => (
+          <group key={`panel-${index}`} position={[x, 0, 0]}>
+            <mesh position={[0, 0.8, 0]} rotation={[-0.55, 0, 0]} castShadow receiveShadow>
+              <boxGeometry args={[0.94, 0.05, 1.35]} />
+              <meshStandardMaterial
+                color={panelColor}
+                emissive={panelEmissive}
+                emissiveIntensity={isDay ? 0.35 : 0}
+                roughness={0.3}
+                metalness={0.6}
+              />
+            </mesh>
+            <mesh position={[0, 0.4, 0]} castShadow>
+              <boxGeometry args={[0.12, 0.75, 0.12]} />
+              <meshStandardMaterial color="#64748b" roughness={0.7} metalness={0.35} />
+            </mesh>
+          </group>
+        ))}
+      </group>
+      <group position={[1.15, 0, 0]}>
+        <mesh position={[0, 0.7, 0]} castShadow receiveShadow>
+          <boxGeometry args={[1.3, 1.4, 1.0]} />
+          <meshStandardMaterial
+            color={isDay ? '#334155' : '#1e293b'}
+            roughness={0.8}
+            metalness={0.2}
+          />
+        </mesh>
+        {Array.from({ length: BATTERY_BAR_COUNT }, (_, index) => {
+          const lit = index < litBars;
+          const x = -0.49 + index * 0.14;
+          return (
+            <mesh key={`bar-${index}`} position={[x, 0.72, 0.52]}>
+              <boxGeometry args={[0.09, 0.72, 0.04]} />
+              <meshStandardMaterial
+                color={lit ? '#38bdf8' : '#1e293b'}
+                emissive={lit ? '#0ea5e9' : '#000000'}
+                emissiveIntensity={lit ? (isDay ? 0.8 : 1.6) : 0}
+                roughness={0.4}
+              />
+            </mesh>
+          );
+        })}
+      </group>
+    </group>
+  );
+}
+
 function Roads({ scenario }: { scenario: Scenario }): React.ReactElement {
   const roads = useMemo(() => roadSpecs(scenario), [scenario]);
   return (
@@ -340,12 +406,15 @@ function Roads({ scenario }: { scenario: Scenario }): React.ReactElement {
 function MachineStatusLamp({
   status,
   disabled,
+  isDay,
 }: {
   status: string;
   disabled: boolean;
+  isDay: boolean;
 }): React.ReactElement {
   const color = machineStatusColor(status);
-  const intensity = status === 'running' ? 0.9 : status === 'unpowered' ? 0 : 0.55;
+  const baseIntensity = status === 'running' ? 0.9 : status === 'unpowered' ? 0 : 0.55;
+  const intensity = isDay ? baseIntensity : baseIntensity * 1.8;
   return (
     <group position={[1.15, 0, -1.05]}>
       <mesh position={[0, 0.95, 0]} castShadow>
@@ -417,13 +486,13 @@ function SceneLighting({ isDay }: { isDay: boolean }): React.ReactElement {
         args={[
           isDay ? '#dbeafe' : '#1e293b',
           isDay ? '#1f2937' : '#050b12',
-          isDay ? 0.9 : 0.45,
+          nightDimmedIntensity(0.9, isDay),
         ]}
       />
       <directionalLight
         ref={light}
         position={SCENE_LIGHT_POSITION}
-        intensity={isDay ? 2.6 : 0.9}
+        intensity={nightDimmedIntensity(2.6, isDay)}
         color={isDay ? '#fff7ed' : '#93c5fd'}
         castShadow
         shadow-mapSize-width={SCENE_SHADOW_MAP_SIZE}
@@ -449,12 +518,17 @@ function SceneContent(): React.ReactElement {
   const scenario = getClientScenario();
   const state = getSimState();
   const isDay = state === null ? true : tick % scenario.day.lengthTicks < scenario.day.lightTicks;
+  const batteryPct =
+    state === null || scenario.power.batteryCap <= 0
+      ? 100
+      : Math.min(100, Math.max(0, Math.floor((state.battery * 100) / scenario.power.batteryCap)));
   const bridges = useMemo(() => bridgeSpecs(scenario), [scenario]);
 
   return (
     <group>
       <SceneLighting isDay={isDay} />
       <Ground scenario={scenario} />
+      <PowerScenery isDay={isDay} batteryPct={batteryPct} />
       <Roads scenario={scenario} />
 
       {scenario.belts.map((belt, index) => {
@@ -581,10 +655,11 @@ function SceneContent(): React.ReactElement {
                 def={def}
                 status={status}
                 enabled={!disabled}
+                isDay={isDay}
                 exports={state?.exports ?? 0}
               />
             </group>
-            <MachineStatusLamp status={status} disabled={disabled} />
+            <MachineStatusLamp status={status} disabled={disabled} isDay={isDay} />
             {inputs.map((buffer, bufferIndex) => {
               const ratio = Math.min(1, buffer.stock / Math.max(1, def.bufferCap));
               const height = Math.max(0.01, ratio * 1.4);

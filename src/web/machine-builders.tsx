@@ -8,6 +8,7 @@ export interface MachineVisualProps {
   def: MachineDef;
   status: string;
   enabled: boolean;
+  isDay: boolean;
   exports?: number;
 }
 
@@ -20,6 +21,32 @@ const GEAR_TEETH = Array.from({ length: 8 }, (_, index) => (index / 8) * Math.PI
 function toneColor(color: string, muted: boolean, dark: boolean): string {
   if (dark) return '#1b2430';
   return muted ? '#4b5563' : color;
+}
+
+function MachineWindow({
+  position,
+  size,
+  isDay,
+  dark,
+}: {
+  position: [number, number, number];
+  size: [number, number, number];
+  isDay: boolean;
+  dark: boolean;
+}): React.ReactElement {
+  const glow = !isDay && !dark;
+  return (
+    <mesh position={position}>
+      <boxGeometry args={size} />
+      <meshStandardMaterial
+        color={glow ? '#fde68a' : dark ? '#111827' : '#263547'}
+        emissive={glow ? '#fbbf24' : '#000000'}
+        emissiveIntensity={glow ? 1.5 : 0}
+        roughness={0.35}
+        metalness={0.1}
+      />
+    </mesh>
+  );
 }
 
 function ChimneySmoke({ running }: { running: boolean }): React.ReactElement {
@@ -224,7 +251,7 @@ function DockDrop({
 function MineVisual(
   props: MachineVisualProps & { muted?: boolean },
 ): React.ReactElement {
-  const { def, enabled, status } = props;
+  const { def, enabled, status, isDay } = props;
   const muted = props.muted ?? !enabled;
   const dark = status === 'unpowered';
   const ore = def.outputs[0]?.item ?? 'iron_ore';
@@ -278,11 +305,16 @@ function MineVisual(
           <meshStandardMaterial color={oreColor} roughness={0.85} />
         </mesh>
       ))}
+      <MachineWindow position={[0, 1.28, 0.42]} size={[0.34, 0.26, 0.05]} isDay={isDay} dark={dark} />
     </group>
   );
 }
 
-function SmelterVisual({ enabled, status }: MachineVisualProps): React.ReactElement {
+function SmelterVisual({
+  enabled,
+  status,
+  isDay,
+}: MachineVisualProps): React.ReactElement {
   const muted = !enabled;
   const dark = status === 'unpowered';
   const running = status === 'running';
@@ -312,7 +344,7 @@ function SmelterVisual({ enabled, status }: MachineVisualProps): React.ReactElem
         <meshStandardMaterial
           color={glowColor}
           emissive={glowColor}
-          emissiveIntensity={dark ? 0 : muted ? 0.1 : 1.7}
+          emissiveIntensity={dark ? 0 : muted ? 0.1 : isDay ? 1.7 : 2.4}
           roughness={0.4}
         />
       </mesh>
@@ -320,12 +352,17 @@ function SmelterVisual({ enabled, status }: MachineVisualProps): React.ReactElem
         <boxGeometry args={[0.98, 0.1, 0.06]} />
         <meshStandardMaterial color={toneColor('#3a2925', muted, dark)} roughness={0.85} />
       </mesh>
+      <MachineWindow position={[0.48, 0.58, 0.76]} size={[0.34, 0.28, 0.04]} isDay={isDay} dark={dark} />
       <ChimneySmoke running={running && !dark} />
     </group>
   );
 }
 
-function RefineryVisual({ enabled, status }: MachineVisualProps): React.ReactElement {
+function RefineryVisual({
+  enabled,
+  status,
+  isDay,
+}: MachineVisualProps): React.ReactElement {
   const muted = !enabled;
   const dark = status === 'unpowered';
   const running = status === 'running';
@@ -336,11 +373,16 @@ function RefineryVisual({ enabled, status }: MachineVisualProps): React.ReactEle
         tankColor={toneColor('#5b7a94', muted, dark)}
         pipeColor={toneColor('#9ca3af', muted, dark)}
       />
+      <MachineWindow position={[0, 1.02, 0.37]} size={[0.24, 0.24, 0.05]} isDay={isDay} dark={dark} />
     </group>
   );
 }
 
-function MillVisual({ enabled, status }: MachineVisualProps): React.ReactElement {
+function MillVisual({
+  enabled,
+  status,
+  isDay,
+}: MachineVisualProps): React.ReactElement {
   const muted = !enabled;
   const dark = status === 'unpowered';
   const running = status === 'running';
@@ -369,11 +411,16 @@ function MillVisual({ enabled, status }: MachineVisualProps): React.ReactElement
         color={toneColor('#cbd5e1', muted, dark)}
         hubColor={toneColor('#64748b', muted, dark)}
       />
+      <MachineWindow position={[-0.45, 0.65, 0.76]} size={[0.34, 0.26, 0.04]} isDay={isDay} dark={dark} />
     </group>
   );
 }
 
-function AssemblyVisual({ enabled, status }: MachineVisualProps): React.ReactElement {
+function AssemblyVisual({
+  enabled,
+  status,
+  isDay,
+}: MachineVisualProps): React.ReactElement {
   const muted = !enabled;
   const dark = status === 'unpowered';
   const running = status === 'running';
@@ -397,9 +444,18 @@ function AssemblyVisual({ enabled, status }: MachineVisualProps): React.ReactEle
           <meshStandardMaterial
             color={stripColor}
             emissive={dark || muted ? '#000000' : '#38bdf8'}
-            emissiveIntensity={dark || muted ? 0 : 1.5}
+            emissiveIntensity={dark || muted ? 0 : isDay ? 1.5 : 2.3}
           />
         </mesh>
+      ))}
+      {[-0.62, 0, 0.62].map((x, index) => (
+        <MachineWindow
+          key={`window-${index}`}
+          position={[x, 0.68, 0.91]}
+          size={[0.34, 0.28, 0.04]}
+          isDay={isDay}
+          dark={dark}
+        />
       ))}
       <mesh position={[0.72, 1.9, -0.55]} castShadow>
         <cylinderGeometry args={[0.07, 0.08, 0.85, 8]} />
@@ -417,6 +473,7 @@ function AssemblyVisual({ enabled, status }: MachineVisualProps): React.ReactEle
 function DockVisual({
   enabled,
   status,
+  isDay,
   exports = 0,
 }: MachineVisualProps): React.ReactElement {
   const muted = !enabled;
@@ -475,6 +532,15 @@ function DockVisual({
           />
         </mesh>
       ))}
+      <mesh position={[0.72, 0.46, -0.48]} castShadow receiveShadow>
+        <boxGeometry args={[0.42, 0.48, 0.42]} />
+        <meshStandardMaterial
+          color={toneColor('#36585c', muted, dark)}
+          roughness={0.8}
+          metalness={0.1}
+        />
+      </mesh>
+      <MachineWindow position={[0.72, 0.5, -0.25]} size={[0.26, 0.22, 0.04]} isDay={isDay} dark={dark} />
       {drops.map((drop) => (
         <DockDrop
           key={drop.id}

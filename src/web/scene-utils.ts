@@ -66,6 +66,10 @@ export const BANK_HEIGHT = 0.4;
 export const ROAD_DASH_SPACING = 1;
 export const ROAD_DASH_LENGTH = 0.45;
 export const BELT_LUMP_COUNT = 3;
+export const POWER_SCENERY_X = 24;
+export const POWER_SCENERY_Z = 20;
+export const BATTERY_BAR_COUNT = 8;
+export const NIGHT_DIM_FACTOR = 0.55;
 export const DOCK_DROP_DURATION_SECONDS = 3;
 export const DOCK_DROP_SHRINK_START_SECONDS = 2;
 export const DOCK_DROP_TARGET_Y = 1.62;
@@ -81,6 +85,16 @@ export function beltLumpPhase(
   const period = safeInterval * safeCount;
   const raw = tick / period + index / safeCount;
   return ((raw % 1) + 1) % 1;
+}
+
+export function batteryLitBars(percent: number, count = BATTERY_BAR_COUNT): number {
+  const clamped = Math.min(100, Math.max(0, percent));
+  if (clamped <= 0) return 0;
+  return Math.min(count, Math.max(1, Math.ceil((clamped / 100) * count)));
+}
+
+export function nightDimmedIntensity(dayIntensity: number, isDay: boolean): number {
+  return isDay ? dayIntensity : dayIntensity * NIGHT_DIM_FACTOR;
 }
 
 export interface DockDropState {

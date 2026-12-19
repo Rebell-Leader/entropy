@@ -3,11 +3,16 @@ import { splitRiverScenario } from '../src/scenarios/split-river';
 import { createWorld } from '../src/sim';
 import {
   BANK_HEIGHT,
+  BATTERY_BAR_COUNT,
   BELT_LUMP_COUNT,
+  NIGHT_DIM_FACTOR,
+  POWER_SCENERY_X,
+  POWER_SCENERY_Z,
   RIVER_CENTER_X,
   RIVER_END_X,
   RIVER_START_X,
   bankSpecs,
+  batteryLitBars,
   beltLumpPhase,
   cargoColor,
   dockDropState,
@@ -16,6 +21,7 @@ import {
   junctionSpecs,
   localToWorldXZ,
   machineStatusColor,
+  nightDimmedIntensity,
   roadDashOffsets,
   unitPositionAt,
 } from '../src/web/scene-utils';
@@ -163,5 +169,18 @@ describe('web 3D scene utilities (WP5 step 2)', () => {
     const leftWheel = localToWorldXZ(10, 10, 0, -0.46, 0);
     expect(leftWheel.x).toBeCloseTo(9.54, 6);
     expect(leftWheel.z).toBeCloseTo(10, 6);
+  });
+
+  it('places power scenery at grid (24, 20), lights battery bars and dims night to 55%', () => {
+    expect([POWER_SCENERY_X, POWER_SCENERY_Z]).toEqual([24, 20]);
+    expect(BATTERY_BAR_COUNT).toBe(8);
+    expect(batteryLitBars(0)).toBe(0);
+    expect(batteryLitBars(1)).toBe(1);
+    expect(batteryLitBars(50)).toBe(4);
+    expect(batteryLitBars(100)).toBe(8);
+    expect(batteryLitBars(150)).toBe(8);
+    expect(NIGHT_DIM_FACTOR).toBe(0.55);
+    expect(nightDimmedIntensity(2.6, true)).toBe(2.6);
+    expect(nightDimmedIntensity(2.6, false)).toBeCloseTo(2.6 * 0.55, 6);
   });
 });

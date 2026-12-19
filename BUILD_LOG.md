@@ -413,3 +413,11 @@
 - Tests: `tests/web-scene.test.ts` adds heading/offset rotation tests. `npm run check` green (43 files, 377 tests); `npm run build` succeeds.
 - Branch: `wp8-visual`; production deployment left on the last reviewed commit.
 - Failed/fixed: removed `vertexColors` from instanced materials using `instanceColor` after checking three.js shader defines, avoiding a missing geometry colour attribute.
+
+## 2026-12-19 13:32 CET · obi · WP8 step 6 (branch wp8-visual)
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Built: `src/web/scene-utils.ts` adds power scenery constants at grid (24, 20), `batteryLitBars`, and `nightDimmedIntensity` with `NIGHT_DIM_FACTOR` 0.55. `src/web/FactoryScene.tsx` adds `PowerScenery` (two tilted solar panels and a battery block with eight lit level bars driven by live battery state), dims hemisphere/directional lighting to 55% at night, passes `isDay` to machine builders and status lamps, and boosts lamp glow at night. `src/web/machine-builders.tsx` adds `MachineWindow` panels that glow warm at night (and go dark when unpowered) to every machine builder, brightens smelter glow/assembly strips at night, and adds a small dock booth window.
+- Tests: `tests/web-scene.test.ts` adds power scenery position, battery bar thresholds, and 55% night dimming checks. `npm run check` green (43 files, 378 tests); `npm run build` succeeds.
+- Branch: `wp8-visual`; production deployment left on the last reviewed commit.
+- Failed: nothing failed.
