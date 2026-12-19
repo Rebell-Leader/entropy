@@ -373,3 +373,11 @@
 - Hosting notes: README already has only the Vercel public URL (no Render URL); `docs/decisions.md` records the Render service as retired and Vercel as public demo.
 - Verified: `npm run check` green (42 files, 370 tests); `npm run build` succeeds; deployed to Vercel production `https://entropy-ten-pied.vercel.app` (deployment `entropy-dkxt2jxkl-vaa4207-1464s-projects.vercel.app`); public `/api/health` returns live and new client asset `index-Cw6hfYSG.js` is served.
 - Failed: nothing failed in this step.
+
+## 2026-12-19 13:16 CET · obi · WP8 step 1 (branch wp8-visual)
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Built: `src/web/scene-utils.ts` camera pitch 55° → 50°, north-facing orthographic camera/zoom math kept, added south-west key-light position/target and shadow map constants (`SCENE_LIGHT_POSITION`, `SCENE_LIGHT_TARGET`, `SCENE_SHADOW_MAP_SIZE` 2048, `SCENE_SHADOW_EXTENT` 22). `src/web/FactoryScene.tsx` enables soft shadows on the Canvas, ACES filmic tone mapping, replaces ambient + two directionals with one hemisphere light and one shadow-casting directional light from the south-west aimed at the map center, and sets `castShadow` on machines, bridges/barriers, hauler bodies and cargo; ground remains `receiveShadow`.
+- Tests: updated `tests/web-story.test.ts` for 50° pitch and added checks for the south-west light direction, target, and shadow constants. `npm run check` green (42 files, 370 tests); `npm run build` succeeds.
+- Branch: `wp8-visual`; production deployment left on the last reviewed commit as requested.
+- Failed: nothing failed.

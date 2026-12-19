@@ -51,9 +51,13 @@ const STATUS_COLORS: Record<string, string> = {
   disabled: '#334155',
 };
 
-export const SCENE_PITCH_DEGREES = 55;
+export const SCENE_PITCH_DEGREES = 50;
 export const SCENE_MARGIN = 0.05;
 export const SCENE_CAMERA_DISTANCE = 45;
+export const SCENE_LIGHT_POSITION: [number, number, number] = [2, 32, 42];
+export const SCENE_LIGHT_TARGET: [number, number, number] = [16, 0, 12];
+export const SCENE_SHADOW_MAP_SIZE = 2048;
+export const SCENE_SHADOW_EXTENT = 22;
 
 export const ITEM_ORDER: Item[] = [
   'iron_ore',

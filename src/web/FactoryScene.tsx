@@ -7,6 +7,10 @@ import {
   BRIDGE_LABEL_OFFSET,
   MACHINE_LABEL_OFFSETS,
   MACHINE_LABEL_Y,
+  SCENE_LIGHT_POSITION,
+  SCENE_LIGHT_TARGET,
+  SCENE_SHADOW_EXTENT,
+  SCENE_SHADOW_MAP_SIZE,
   cargoColor,
   crossingDisplayName,
   gridToWorld,
@@ -133,9 +137,17 @@ export function FactoryScene(): React.ReactElement {
   return (
     <Canvas
       orthographic
+      shadows="soft"
       dpr={[1, 2]}
+      gl={{
+        antialias: true,
+        toneMapping: THREE.ACESFilmicToneMapping,
+        toneMappingExposure: 1.05,
+      }}
       camera={{ position: [cameraX, cameraY, cameraZ], zoom: 18, near: 0.1, far: 300 }}
-      onCreated={({ camera }) => {
+      onCreated={({ camera, gl }) => {
+        gl.toneMapping = THREE.ACESFilmicToneMapping;
+        gl.toneMappingExposure = 1.05;
         camera.lookAt(MAP_CENTER[0], MAP_CENTER[1], MAP_CENTER[2]);
       }}
     >
@@ -175,6 +187,55 @@ function GridLines({ scenario }: { scenario: Scenario }): React.ReactElement {
   );
 }
 
+function SceneLighting({ isDay }: { isDay: boolean }): React.ReactElement {
+  const light = useRef<THREE.DirectionalLight | null>(null);
+  const scene = useThree((state) => state.scene);
+
+  useEffect(() => {
+    const current = light.current;
+    if (current === null) return;
+    current.target.position.set(
+      SCENE_LIGHT_TARGET[0],
+      SCENE_LIGHT_TARGET[1],
+      SCENE_LIGHT_TARGET[2],
+    );
+    scene.add(current.target);
+    return () => {
+      scene.remove(current.target);
+    };
+  }, [scene]);
+
+  return (
+    <>
+      <hemisphereLight
+        args={[
+          isDay ? '#dbeafe' : '#1e293b',
+          isDay ? '#1f2937' : '#050b12',
+          isDay ? 0.9 : 0.45,
+        ]}
+      />
+      <directionalLight
+        ref={light}
+        position={SCENE_LIGHT_POSITION}
+        intensity={isDay ? 2.6 : 0.9}
+        color={isDay ? '#fff7ed' : '#93c5fd'}
+        castShadow
+        shadow-mapSize-width={SCENE_SHADOW_MAP_SIZE}
+        shadow-mapSize-height={SCENE_SHADOW_MAP_SIZE}
+        shadow-camera-left={-SCENE_SHADOW_EXTENT}
+        shadow-camera-right={SCENE_SHADOW_EXTENT}
+        shadow-camera-top={SCENE_SHADOW_EXTENT}
+        shadow-camera-bottom={-SCENE_SHADOW_EXTENT}
+        shadow-camera-near={1}
+        shadow-camera-far={120}
+        shadow-bias={-0.0005}
+        shadow-normalBias={0.04}
+        shadow-radius={4}
+      />
+    </>
+  );
+}
+
 function SceneContent(): React.ReactElement {
   const tick = useUiStore((state) => state.tick);
   const selectedEntity = useUiStore((state) => state.selectedEntity);
@@ -187,9 +248,7 @@ function SceneContent(): React.ReactElement {
 
   return (
     <group>
-      <ambientLight intensity={isDay ? 1.1 : 0.66} />
-      <directionalLight position={[44, 52, 34]} intensity={isDay ? 2.0 : 1.2} />
-      <directionalLight position={[10, 20, 44]} intensity={0.45} color="#93c5fd" />
+      <SceneLighting isDay={isDay} />
 
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[16, -0.02, 12]} receiveShadow>
         <planeGeometry args={[scenario.grid.w, scenario.grid.h]} />
@@ -246,6 +305,8 @@ function SceneContent(): React.ReactElement {
             rotation={[0, bridge.rotation, 0]}
           >
             <mesh
+              castShadow
+              receiveShadow
               onClick={(event) => {
                 event.stopPropagation();
                 selectEntity({ kind: 'crossing', id: bridge.id });
@@ -261,11 +322,11 @@ function SceneContent(): React.ReactElement {
             </mesh>
             {!open ? (
               <>
-                <mesh position={[bridge.length / 2 - 0.15, 0.38, 0]}>
+                <mesh position={[bridge.length / 2 - 0.15, 0.38, 0]} castShadow>
                   <boxGeometry args={[0.25, 0.9, 1.0]} />
                   <meshStandardMaterial color="#b91c1c" />
                 </mesh>
-                <mesh position={[-bridge.length / 2 + 0.15, 0.38, 0]}>
+                <mesh position={[-bridge.length / 2 + 0.15, 0.38, 0]} castShadow>
                   <boxGeometry args={[0.25, 0.9, 1.0]} />
                   <meshStandardMaterial color="#b91c1c" />
                 </mesh>
@@ -313,6 +374,8 @@ function SceneContent(): React.ReactElement {
           <group key={def.id} position={[x, 0, z]}>
             <mesh
               position={[0, 0.6, 0]}
+              castShadow
+              receiveShadow
               onClick={(event) => {
                 event.stopPropagation();
                 selectEntity({ kind: 'machine', id: def.id });
@@ -460,11 +523,22 @@ const Haulers = memo(function Haulers(): React.ReactElement {
 
   return (
     <>
-      <instancedMesh ref={bodyRef} args={[undefined, undefined, MAX_HAULERS]} frustumCulled={false}>
+      <instancedMesh
+        ref={bodyRef}
+        args={[undefined, undefined, MAX_HAULERS]}
+        frustumCulled={false}
+        castShadow
+        receiveShadow
+      >
         <boxGeometry args={[1.0, 0.6, 1.3]} />
         <meshStandardMaterial color="#f8fafc" roughness={0.35} metalness={0.1} />
       </instancedMesh>
-      <instancedMesh ref={cargoRef} args={[undefined, undefined, MAX_HAULERS]} frustumCulled={false}>
+      <instancedMesh
+        ref={cargoRef}
+        args={[undefined, undefined, MAX_HAULERS]}
+        frustumCulled={false}
+        castShadow
+      >
         <boxGeometry args={[0.75, 0.5, 0.75]} />
         <meshStandardMaterial vertexColors roughness={0.4} metalness={0.1} />
       </instancedMesh>

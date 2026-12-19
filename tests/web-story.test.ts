@@ -16,7 +16,11 @@ import { exportsForecastLabel } from '../src/web/candidate-utils';
 import { FORECAST_HORIZON } from '../src/web/interventions';
 import {
   MACHINE_LABEL_OFFSETS,
+  SCENE_LIGHT_POSITION,
+  SCENE_LIGHT_TARGET,
   SCENE_PITCH_DEGREES,
+  SCENE_SHADOW_EXTENT,
+  SCENE_SHADOW_MAP_SIZE,
   bridgeLabelPosition,
   machineLabelPosition,
   machineLabelRect,
@@ -39,14 +43,14 @@ describe('story on screen and scene readability (steer 2026-12-18 14:35)', () =>
     expect(providerFooterHint('fixture')).not.toBe(providerFooterHint('live'));
   });
 
-  it('frames the map north-facing with a 5% margin at 55 degrees', () => {
-    expect(SCENE_PITCH_DEGREES).toBe(55);
+  it('frames the map north-facing at 50 degrees with a south-west key light', () => {
+    expect(SCENE_PITCH_DEGREES).toBe(50);
     const position = sceneCameraPosition();
     expect(position[0]).toBe(16);
     expect(position[1]).toBeGreaterThan(0);
     expect(position[2]).toBeGreaterThan(12);
     const pitch = (Math.atan2(position[1], position[2] - 12) * 180) / Math.PI;
-    expect(pitch).toBeCloseTo(55, 4);
+    expect(pitch).toBeCloseTo(50, 4);
     const zoomWide = sceneCameraZoom(1000, 600);
     const zoomTall = sceneCameraZoom(1000, 1200);
     expect(zoomWide).toBeGreaterThan(0);
@@ -54,9 +58,15 @@ describe('story on screen and scene readability (steer 2026-12-18 14:35)', () =>
     expect(sceneCameraZoom(1000, 600)).not.toBe(sceneCameraZoom(800, 600));
     const expected = Math.min(
       (1000 * 0.9) / 32,
-      (600 * 0.9) / (24 * Math.sin((55 * Math.PI) / 180)),
+      (600 * 0.9) / (24 * Math.sin((50 * Math.PI) / 180)),
     );
     expect(zoomWide).toBeCloseTo(expected, 5);
+    expect(SCENE_LIGHT_TARGET).toEqual([16, 0, 12]);
+    expect(SCENE_LIGHT_POSITION[0]).toBeLessThan(SCENE_LIGHT_TARGET[0]);
+    expect(SCENE_LIGHT_POSITION[2]).toBeGreaterThan(SCENE_LIGHT_TARGET[2]);
+    expect(SCENE_LIGHT_POSITION[1]).toBeGreaterThan(0);
+    expect(SCENE_SHADOW_MAP_SIZE).toBe(2048);
+    expect(SCENE_SHADOW_EXTENT).toBeGreaterThanOrEqual(20);
   });
 
   it('shows the status word only when a machine is not running', () => {
