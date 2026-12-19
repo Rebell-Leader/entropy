@@ -7,3 +7,5 @@ export { mutatePolicy, normalizePolicy } from './mutate';
 export { runSearchLoop } from './loop';
 export type { SearchLogRecord, SearchLoopOptions, SearchResult } from './loop';
 export { stripComments } from './source';
+export { resilience } from './resilience';
+export type { ResilienceResult } from './resilience';

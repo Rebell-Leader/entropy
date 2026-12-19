@@ -458,3 +458,11 @@
 - Arithmetic check in Playwright at 1280×720: HUD 63 px, stage/canvas 488 px idle (≥450), footer 43 px; with cards stage/canvas 354 px (≥330); chart 90 px; idle tray 36 px, cards tray 170 px; canvas fills stage.
 - `npm run check` green (44 files, 385 tests); `npm run build` succeeds.
 - Failed: nothing failed.
+
+## 2026-12-19 14:02 CET · obi · WP9 step 1
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Built: `src/search/resilience.ts` exporting `resilience(actualByWindow, referenceByWindow)` — per-window score `min(1, actual/reference)` for positive reference windows, mean percentage to one decimal, worst 600-tick (six-window) stretch percentage, and scored/skipped window counts; re-exported from `src/search/index.ts`.
+- Tests: new `tests/resilience.test.ts` covers hand-checked mean, zero-reference skipping/counting, 18-window worst stretch, all-zero references, one-decimal rounding/capping, short stretches, and missing actuals. `npm run check` green (45 files, 389 tests).
+- Note: WP8 L1 merged into master (commit `0469bb4`), pushed, and Vercel production redeployed (`https://entropy-ten-pied.vercel.app`, deployment `entropy-h1pwfvn1a-vaa4207-1464s-projects.vercel.app`); public `/api/health` live.
+- Failed: nothing failed.
