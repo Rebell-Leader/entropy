@@ -371,3 +371,10 @@ Medians:
 - Q1–Q6 seen working: forecast lines drawn, HUD forecast equals the committed controller's, banner as a strip, "what changed" line on the card, reset button, layout at 1,280 × 720.
 - Open: a winner card's forecast changed from 37 to 41 after later commits; three cards labelled "winner"; Iron mine label missing and Assembly label cut off. Sent through `build/STEER.md` S1–S3.
 - Hosting: the Render service at https://entropy-oxj9.onrender.com is retired; https://entropy-ten-pied.vercel.app is the public demo.
+
+## 2026-12-19 13:38 CET · WP8 step 8 frame-time check (builder)
+
+- Environment: Chromium headless at 1920 × 1080 (canvas 1280 × 693), software WebGL renderer `ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))`, no GPU; built app served with fixture provider; fixture searches triggered every 800 ms during the 5 s sample.
+- High detail: 160 frames in 5 s, average frame time 31.4 ms (32.0 fps), p95 66.7 ms, max 100 ms.
+- Low detail (shadows and chimney smoke off): 232 frames in 5 s, average frame time 21.6 ms (46.4 fps), p95 33.4 ms, max 116.6 ms.
+- This is a software-renderer measurement, not a laptop-GPU measurement; the 60 fps laptop target could not be verified in this environment. Low detail gives about 1.45× the frame rate here; shadow map was reduced from 2048 to 1024 and road dashes are instanced in the same pass.

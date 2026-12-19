@@ -65,7 +65,7 @@ describe('story on screen and scene readability (steer 2026-12-18 14:35)', () =>
     expect(SCENE_LIGHT_POSITION[0]).toBeLessThan(SCENE_LIGHT_TARGET[0]);
     expect(SCENE_LIGHT_POSITION[2]).toBeGreaterThan(SCENE_LIGHT_TARGET[2]);
     expect(SCENE_LIGHT_POSITION[1]).toBeGreaterThan(0);
-    expect(SCENE_SHADOW_MAP_SIZE).toBe(2048);
+    expect(SCENE_SHADOW_MAP_SIZE).toBe(1024);
     expect(SCENE_SHADOW_EXTENT).toBeGreaterThanOrEqual(20);
   });
 

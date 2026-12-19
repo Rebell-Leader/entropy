@@ -150,13 +150,15 @@ function CameraRig(): null {
 
 export function FactoryScene(): React.ReactElement {
   const [cameraX, cameraY, cameraZ] = sceneCameraPosition();
+  const lowDetail = useUiStore((state) => state.lowDetail);
   return (
     <Canvas
       orthographic
-      shadows="soft"
-      dpr={[1, 2]}
+      shadows={lowDetail ? false : 'soft'}
+      dpr={lowDetail ? 1 : [1, 1.5]}
       gl={{
         antialias: true,
+        powerPreference: 'high-performance',
         toneMapping: THREE.ACESFilmicToneMapping,
         toneMappingExposure: 1.05,
       }}
@@ -164,6 +166,7 @@ export function FactoryScene(): React.ReactElement {
       onCreated={({ camera, gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping;
         gl.toneMappingExposure = 1.05;
+        gl.shadowMap.enabled = !lowDetail;
         camera.lookAt(MAP_CENTER[0], MAP_CENTER[1], MAP_CENTER[2]);
       }}
     >
@@ -383,22 +386,63 @@ function PowerScenery({
 
 function Roads({ scenario }: { scenario: Scenario }): React.ReactElement {
   const roads = useMemo(() => roadSpecs(scenario), [scenario]);
+  const dashTransforms = useMemo(() => {
+    const transforms: { x: number; y: number; z: number; rotation: number }[] = [];
+    for (let i = 0; i < roads.length; i++) {
+      const road = roads[i]!;
+      const cos = Math.cos(road.rotation);
+      const sin = Math.sin(road.rotation);
+      const offsets = roadDashOffsets(road.length);
+      for (let j = 0; j < offsets.length; j++) {
+        const localX = offsets[j]!;
+        transforms.push({
+          x: road.x + localX * cos,
+          y: 0.047,
+          z: road.z - localX * sin,
+          rotation: road.rotation,
+        });
+      }
+    }
+    return transforms;
+  }, [roads]);
+  const dashRef = useRef<THREE.InstancedMesh | null>(null);
+  useEffect(() => {
+    const mesh = dashRef.current;
+    if (mesh === null) return;
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < dashTransforms.length; i++) {
+      const dash = dashTransforms[i]!;
+      dummy.position.set(dash.x, dash.y, dash.z);
+      dummy.rotation.set(0, dash.rotation, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.count = dashTransforms.length;
+    mesh.instanceMatrix.needsUpdate = true;
+  }, [dashTransforms]);
   return (
     <>
       {roads.map((road) => (
-        <group key={road.key} position={[road.x, 0.02, road.z]} rotation={[0, road.rotation, 0]}>
-          <mesh receiveShadow castShadow>
-            <boxGeometry args={[road.length, 0.04, 0.52]} />
-            <meshStandardMaterial color="#333b44" roughness={0.9} />
-          </mesh>
-          {roadDashOffsets(road.length).map((x, index) => (
-            <mesh key={`dash-${index}`} position={[x, 0.027, 0]}>
-              <boxGeometry args={[ROAD_DASH_LENGTH, 0.012, 0.07]} />
-              <meshStandardMaterial color="#a8b3c1" roughness={0.8} />
-            </mesh>
-          ))}
-        </group>
+        <mesh
+          key={road.key}
+          position={[road.x, 0.02, road.z]}
+          rotation={[0, road.rotation, 0]}
+          receiveShadow
+          castShadow
+        >
+          <boxGeometry args={[road.length, 0.04, 0.52]} />
+          <meshStandardMaterial color="#333b44" roughness={0.9} />
+        </mesh>
       ))}
+      <instancedMesh
+        ref={dashRef}
+        args={[undefined, undefined, Math.max(1, dashTransforms.length)]}
+        frustumCulled={false}
+      >
+        <boxGeometry args={[ROAD_DASH_LENGTH, 0.012, 0.07]} />
+        <meshStandardMaterial color="#a8b3c1" roughness={0.8} />
+      </instancedMesh>
     </>
   );
 }
@@ -462,7 +506,13 @@ function ClosedBridgeLight(): React.ReactElement {
   );
 }
 
-function SceneLighting({ isDay }: { isDay: boolean }): React.ReactElement {
+function SceneLighting({
+  isDay,
+  lowDetail,
+}: {
+  isDay: boolean;
+  lowDetail: boolean;
+}): React.ReactElement {
   const light = useRef<THREE.DirectionalLight | null>(null);
   const scene = useThree((state) => state.scene);
 
@@ -494,7 +544,7 @@ function SceneLighting({ isDay }: { isDay: boolean }): React.ReactElement {
         position={SCENE_LIGHT_POSITION}
         intensity={nightDimmedIntensity(2.6, isDay)}
         color={isDay ? '#fff7ed' : '#93c5fd'}
-        castShadow
+        castShadow={!lowDetail}
         shadow-mapSize-width={SCENE_SHADOW_MAP_SIZE}
         shadow-mapSize-height={SCENE_SHADOW_MAP_SIZE}
         shadow-camera-left={-SCENE_SHADOW_EXTENT}
@@ -515,8 +565,14 @@ function SceneContent(): React.ReactElement {
   const tick = useUiStore((state) => state.tick);
   const selectedEntity = useUiStore((state) => state.selectedEntity);
   const selectEntity = useUiStore((state) => state.selectEntity);
+  const lowDetail = useUiStore((state) => state.lowDetail);
+  const gl = useThree((three) => three.gl);
   const scenario = getClientScenario();
   const state = getSimState();
+  useEffect(() => {
+    gl.shadowMap.enabled = !lowDetail;
+    gl.shadowMap.needsUpdate = true;
+  }, [gl, lowDetail]);
   const isDay = state === null ? true : tick % scenario.day.lengthTicks < scenario.day.lightTicks;
   const batteryPct =
     state === null || scenario.power.batteryCap <= 0
@@ -526,7 +582,7 @@ function SceneContent(): React.ReactElement {
 
   return (
     <group>
-      <SceneLighting isDay={isDay} />
+      <SceneLighting isDay={isDay} lowDetail={lowDetail} />
       <Ground scenario={scenario} />
       <PowerScenery isDay={isDay} batteryPct={batteryPct} />
       <Roads scenario={scenario} />
@@ -656,6 +712,7 @@ function SceneContent(): React.ReactElement {
                 status={status}
                 enabled={!disabled}
                 isDay={isDay}
+                lowDetail={lowDetail}
                 exports={state?.exports ?? 0}
               />
             </group>

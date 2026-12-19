@@ -429,3 +429,12 @@
 - Tests: new `tests/web-palette.test.ts` checks palette variables, removal of old blue/purple accents, HUD/control wrap rules, and responsive breakpoints. `npm run check` green (44 files, 380 tests); `npm run build` succeeds.
 - Branch: `wp8-visual`; production deployment left on the last reviewed commit.
 - Failed: first palette test imported CSS via `?raw` and received an empty string under Vitest; switched to `readFileSync`.
+
+## 2026-12-19 13:38 CET · obi · WP8 step 8 (branch wp8-visual)
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Built: store `lowDetail` flag (`setLowDetail`, preserved across reset), footer "Low detail" toggle; `FactoryScene` toggles Canvas soft shadows off, caps DPR to 1, disables directional `castShadow` and renderer shadow map, and hides smelter chimney smoke when low detail. Performance pass: road dashes merged into one `InstancedMesh`, high-detail DPR capped `[1, 1.5]`, `powerPreference: 'high-performance'`, shadow map 2048 → 1024.
+- Tests: `tests/web-client-fixes.test.ts` adds low-detail toggle/reset persistence; `tests/web-story.test.ts` updated shadow-map expectation. `npm run check` green (44 files, 381 tests); `npm run build` succeeds.
+- Frame time logged in `docs/decisions.md`: headless Chromium/SwiftShader 1920×1080 (no GPU), high detail avg 31.4 ms / 32.0 fps, low detail avg 21.6 ms / 46.4 fps over 5 s with fixture searches triggered every 800 ms; laptop-GPU 60 fps not verifiable here.
+- Branch: `wp8-visual`; production deployment left on the last reviewed commit.
+- Failed: nothing failed in checks; software renderer below 60 fps was recorded rather than hidden.

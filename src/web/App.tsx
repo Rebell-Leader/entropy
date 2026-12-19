@@ -56,6 +56,7 @@ export function App(): React.ReactElement {
   const tick = useUiStore((state) => state.tick);
   const speed = useUiStore((state) => state.speed);
   const providerLabel = useUiStore((state) => state.providerLabel);
+  const lowDetail = useUiStore((state) => state.lowDetail);
   const selectedEntity = useUiStore((state) => state.selectedEntity);
   const forecast = useUiStore((state) => state.forecast);
   const preview = useUiStore((state) => state.preview);
@@ -396,6 +397,14 @@ export function App(): React.ReactElement {
           onClick={() => setView('debug')}
         >
           2D debug
+        </button>
+        <button
+          type="button"
+          className={lowDetail ? 'active' : ''}
+          onClick={() => useUiStore.getState().setLowDetail(!lowDetail)}
+          title="Turn off shadows and chimney smoke"
+        >
+          Low detail
         </button>
         <button type="button" onClick={() => downloadRunLog()}>
           Download log ({runLogCount})

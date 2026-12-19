@@ -43,6 +43,7 @@ interface UiState {
   tick: number;
   speed: SimSpeed;
   providerLabel: string;
+  lowDetail: boolean;
   selectedEntity: SelectedEntity;
   forecast: number | null;
   forecastHorizon: number;
@@ -72,6 +73,7 @@ interface UiState {
   setTick: (tick: number) => void;
   setSpeed: (speed: SimSpeed) => void;
   setProviderLabel: (label: string) => void;
+  setLowDetail: (lowDetail: boolean) => void;
   selectEntity: (entity: SelectedEntity) => void;
   setForecast: (exports: number | null) => void;
   setPreview: (preview: ForecastPreview | null) => void;
@@ -105,6 +107,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   tick: 0,
   speed: 1,
   providerLabel: 'fixture',
+  lowDetail: false,
   selectedEntity: { kind: 'crossing', id: 'bridge_central' },
   forecast: null,
   forecastHorizon: 2400,
@@ -134,6 +137,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   setTick: (tick) => set({ tick }),
   setSpeed: (speed) => set({ speed }),
   setProviderLabel: (providerLabel) => set({ providerLabel }),
+  setLowDetail: (lowDetail) => set({ lowDetail }),
   selectEntity: (selectedEntity) =>
     set({ selectedEntity, preview: null, message: null }),
   setForecast: (forecast) => set({ forecast }),

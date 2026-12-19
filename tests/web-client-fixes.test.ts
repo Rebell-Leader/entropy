@@ -360,6 +360,17 @@ describe('web client fixes (steer 2026-12-18 A)', () => {
     useUiStore.getState().reset();
   }, 20_000);
 
+  it('toggles low detail and keeps it across reset', () => {
+    useUiStore.getState().reset();
+    useUiStore.getState().setLowDetail(false);
+    expect(useUiStore.getState().lowDetail).toBe(false);
+    useUiStore.getState().setLowDetail(true);
+    expect(useUiStore.getState().lowDetail).toBe(true);
+    useUiStore.getState().reset();
+    expect(useUiStore.getState().lowDetail).toBe(true);
+    useUiStore.getState().setLowDetail(false);
+  });
+
   it('formats generation, seconds since command and sparkline points', () => {
     expect(candidateTimingLabel(candidate({ generation: 3 }), 1.234)).toBe('gen 3 · +1.2s');
     expect(candidateTimingLabel(candidate({ generation: 0, origin: 'incumbent' }), null)).toBe(

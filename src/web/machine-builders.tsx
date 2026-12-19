@@ -9,6 +9,7 @@ export interface MachineVisualProps {
   status: string;
   enabled: boolean;
   isDay: boolean;
+  lowDetail?: boolean;
   exports?: number;
 }
 
@@ -314,6 +315,7 @@ function SmelterVisual({
   enabled,
   status,
   isDay,
+  lowDetail = false,
 }: MachineVisualProps): React.ReactElement {
   const muted = !enabled;
   const dark = status === 'unpowered';
@@ -353,7 +355,7 @@ function SmelterVisual({
         <meshStandardMaterial color={toneColor('#3a2925', muted, dark)} roughness={0.85} />
       </mesh>
       <MachineWindow position={[0.48, 0.58, 0.76]} size={[0.34, 0.28, 0.04]} isDay={isDay} dark={dark} />
-      <ChimneySmoke running={running && !dark} />
+      <ChimneySmoke running={running && !dark && !lowDetail} />
     </group>
   );
 }
