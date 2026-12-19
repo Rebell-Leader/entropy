@@ -76,7 +76,7 @@ export function LiveChart(): React.ReactElement {
           y1={HEIGHT - 1}
           x2={WIDTH}
           y2={HEIGHT - 1}
-          stroke="#1e3347"
+          stroke="#2a3441"
           strokeWidth="1"
           vectorEffect="non-scaling-stroke"
         />
@@ -86,7 +86,7 @@ export function LiveChart(): React.ReactElement {
             y1="0"
             x2={nowX}
             y2={HEIGHT}
-            stroke="#475569"
+            stroke="#8d9aac"
             strokeWidth="1"
             strokeDasharray="3 3"
             vectorEffect="non-scaling-stroke"
@@ -107,7 +107,7 @@ export function LiveChart(): React.ReactElement {
                 <polyline
                   points={withoutPoints}
                   fill="none"
-                  stroke="#ef4444"
+                  stroke="#8d9aac"
                   strokeWidth="1.5"
                   strokeDasharray="6 4"
                   vectorEffect="non-scaling-stroke"
@@ -117,7 +117,7 @@ export function LiveChart(): React.ReactElement {
                 <polyline
                   points={withPoints}
                   fill="none"
-                  stroke="#22c55e"
+                  stroke="#fdba74"
                   strokeWidth="1.5"
                   strokeDasharray="6 4"
                   vectorEffect="non-scaling-stroke"
@@ -130,7 +130,7 @@ export function LiveChart(): React.ReactElement {
           <polyline
             points={points}
             fill="none"
-            stroke="#38bdf8"
+            stroke="#f97316"
             strokeWidth="2"
             vectorEffect="non-scaling-stroke"
           />
@@ -142,7 +142,7 @@ export function LiveChart(): React.ReactElement {
             y1="0"
             x2={xFor(marker.tick)}
             y2={HEIGHT}
-            stroke={marker.kind === 'command' ? '#ef4444' : '#22c55e'}
+            stroke={marker.kind === 'command' ? '#f97316' : '#22c55e'}
             strokeWidth="1.5"
             vectorEffect="non-scaling-stroke"
           />

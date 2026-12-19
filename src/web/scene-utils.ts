@@ -1,12 +1,12 @@
 import type { Item, Scenario, UnitState, WorldState } from '../contracts';
 
 const ITEM_COLORS: Record<Item, string> = {
-  iron_ore: '#94a3b8',
-  copper_ore: '#f59e0b',
-  plate: '#cbd5e1',
-  wire: '#fb923c',
-  gear: '#60a5fa',
-  module: '#a78bfa',
+  iron_ore: '#fb923c',
+  copper_ore: '#f97316',
+  plate: '#e6edf5',
+  wire: '#fdba74',
+  gear: '#8d9aac',
+  module: '#22d3ee',
 };
 
 const ITEM_NAMES: Record<Item, string> = {
@@ -35,12 +35,12 @@ const CROSSING_NAMES: Record<string, string> = {
 };
 
 const MACHINE_KIND_COLORS: Record<string, string> = {
-  mine: '#7c5c3e',
-  smelter: '#8a4b3c',
-  refinery: '#4b6a8a',
-  mill: '#5d6b4a',
-  assembly: '#6b5b95',
-  dock: '#3f6f6f',
+  mine: '#5b4634',
+  smelter: '#6b3b2a',
+  refinery: '#2f5a6b',
+  mill: '#4c5664',
+  assembly: '#414d63',
+  dock: '#2f5f63',
 };
 
 const STATUS_COLORS: Record<string, string> = {

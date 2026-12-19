@@ -3,12 +3,12 @@ import type { Scenario, WorldState } from '../contracts';
 import { getClientScenario, getSimState } from './sim-client';
 
 const ITEM_COLORS: Record<string, string> = {
-  iron_ore: '#94a3b8',
-  copper_ore: '#f9734a',
-  plate: '#f5c451',
-  wire: '#e879f9',
-  gear: '#60a5fa',
-  module: '#34d399',
+  iron_ore: '#fb923c',
+  copper_ore: '#f97316',
+  plate: '#e6edf5',
+  wire: '#fdba74',
+  gear: '#8d9aac',
+  module: '#22d3ee',
 };
 
 const STATUS_COLORS: Record<string, string> = {

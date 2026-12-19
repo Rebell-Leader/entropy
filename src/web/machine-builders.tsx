@@ -14,7 +14,7 @@ export interface MachineVisualProps {
 
 export type MachineBuilder = (props: MachineVisualProps) => React.ReactElement;
 
-const CONTAINER_COLORS = ['#f97316', '#38bdf8', '#a78bfa', '#34d399', '#fbbf24'] as const;
+const CONTAINER_COLORS = ['#f97316', '#22d3ee', '#94a3b8', '#fb923c', '#cbd5e1'] as const;
 const SMOKE_COUNT = 8;
 const GEAR_TEETH = Array.from({ length: 8 }, (_, index) => (index / 8) * Math.PI * 2);
 
@@ -370,8 +370,8 @@ function RefineryVisual({
     <group>
       <RefineryTanks
         running={running && !dark}
-        tankColor={toneColor('#5b7a94', muted, dark)}
-        pipeColor={toneColor('#9ca3af', muted, dark)}
+        tankColor={toneColor('#3f6f7a', muted, dark)}
+        pipeColor={toneColor('#8d9aac', muted, dark)}
       />
       <MachineWindow position={[0, 1.02, 0.37]} size={[0.24, 0.24, 0.05]} isDay={isDay} dark={dark} />
     </group>
@@ -386,8 +386,8 @@ function MillVisual({
   const muted = !enabled;
   const dark = status === 'unpowered';
   const running = status === 'running';
-  const shedColor = toneColor('#58684a', muted, dark);
-  const roofColor = toneColor('#3f4a3a', muted, dark);
+  const shedColor = toneColor('#4c5664', muted, dark);
+  const roofColor = toneColor('#343d49', muted, dark);
   return (
     <group>
       <mesh position={[0, 0.55, 0]} castShadow receiveShadow>
@@ -424,10 +424,10 @@ function AssemblyVisual({
   const muted = !enabled;
   const dark = status === 'unpowered';
   const running = status === 'running';
-  const hallColor = toneColor('#5a4c82', muted, dark);
-  const roofColor = toneColor('#43386a', muted, dark);
+  const hallColor = toneColor('#414d63', muted, dark);
+  const roofColor = toneColor('#333d4f', muted, dark);
   const metalColor = toneColor('#cbd5e1', muted, dark);
-  const stripColor = dark ? '#1b2430' : muted ? '#64748b' : '#7dd3fc';
+  const stripColor = dark ? '#1b2430' : muted ? '#64748b' : '#fb923c';
   return (
     <group>
       <mesh position={[0, 0.72, 0]} castShadow receiveShadow>
@@ -443,7 +443,7 @@ function AssemblyVisual({
           <boxGeometry args={[1.75, 0.04, 0.14]} />
           <meshStandardMaterial
             color={stripColor}
-            emissive={dark || muted ? '#000000' : '#38bdf8'}
+            emissive={dark || muted ? '#000000' : '#f97316'}
             emissiveIntensity={dark || muted ? 0 : isDay ? 1.5 : 2.3}
           />
         </mesh>

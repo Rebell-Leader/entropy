@@ -421,3 +421,11 @@
 - Tests: `tests/web-scene.test.ts` adds power scenery position, battery bar thresholds, and 55% night dimming checks. `npm run check` green (43 files, 378 tests); `npm run build` succeeds.
 - Branch: `wp8-visual`; production deployment left on the last reviewed commit.
 - Failed: nothing failed.
+
+## 2026-12-19 13:36 CET · obi · WP8 step 7 (branch wp8-visual)
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Built: `src/web/styles.css` now uses CSS palette variables: graphite backgrounds/surfaces, orange (`--accent-flow`) for belts/flow/active controls, cyan (`--accent-power`) for battery/power/provider accents, green/red reserved for status classes, with consistent panel/card radii and borders. HUD and footer controls wrap, compact ≤1439px breakpoint widens canvas (240/1fr/320), and ≥1600px uses wider side panels (280/1fr/360). Updated inline chart/sparkline strokes in `LiveChart.tsx`/`CandidateTray.tsx`, item colours in `scene-utils.ts`/`DebugCanvas.tsx`, and dock container/machine colours in `machine-builders.tsx` to the same palette.
+- Tests: new `tests/web-palette.test.ts` checks palette variables, removal of old blue/purple accents, HUD/control wrap rules, and responsive breakpoints. `npm run check` green (44 files, 380 tests); `npm run build` succeeds.
+- Branch: `wp8-visual`; production deployment left on the last reviewed commit.
+- Failed: first palette test imported CSS via `?raw` and received an empty string under Vitest; switched to `readFileSync`.

@@ -35,12 +35,12 @@ function CandidateSparkline({
         <polyline
           points={incumbentPoints}
           fill="none"
-          stroke="#64748b"
+          stroke="#8d9aac"
           strokeWidth="1.2"
           strokeDasharray="3 2"
         />
       ) : null}
-      <polyline points={candidatePoints} fill="none" stroke="#38bdf8" strokeWidth="1.6" />
+      <polyline points={candidatePoints} fill="none" stroke="#f97316" strokeWidth="1.6" />
     </svg>
   );
 }
