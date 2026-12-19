@@ -536,3 +536,12 @@
 - End card now shows the five wording cases (attack no damage, rewrites won back, no difference, rewrites cost, factory lost nothing), three horizontal bars for Unchanged controller / With rewrites / Normal, first rewrite time, rewrite counts by origin, disruptions used + worst 600 ticks, and "Try to do more damage" / "Download log". `round.end` records the four new fields.
 - Tests: five wording cases (including N 43, U 25, A 31 → destroyed 12 / won back 6 of 18), fixture-log recomputation and card model, live window shipments helper. `npm run check` green (47 files, 412 tests).
 - Failed: nothing failed.
+
+## 2026-12-19 16:32 CET · obi · WP11 task 4 plain-language controller changes
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Sim hosts now emit `controller.change { tick, before, after }` after an accepted `set_controller` reaches the new controller's first decision: `WorkerSimHost.worker` posts it to `WorkerSimHost` (logs + onLog) and `LocalSimHost` emits logs + optional onLog. `before` is captured at the effective commit tick and `after` at the first decision; `ControllerChangeLog`/`SimHostLog` exported from hosts.
+- Added `describeSettingsChange(before, after, scenario)` in `settings-diff.ts`: priority phrases for backup mine, avoid crossing, routing, largest lane share change >=5 points, first power entry; max three; fallback when nothing listed changed.
+- `sim-client` computes phrases from live sim `controller.change`, appends `controller.change` run-log records with `phrases`, and updates the store. The map banner shows "Rewrite N deployed X s after your move: …" for 8 s at 18 px; the side panel has a "Rewrites" list (newest first, last four, same sentence); committed cards and code view show the phrases above a small "model's note" diagnosis.
+- Tests: unit tests for every phrase rule, fallback, priority cap, store rewrite/banner state, live LocalSimHost backup_guard-style emit (before false / after true), and replay ignoring `controller.change`. Browser check at 1280×720 showed the 0.8 s banner, side list, and candidate card phrases + model's note. `npm run check` green (48 files, 420 tests).
+- Failed: nothing failed.

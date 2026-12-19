@@ -92,6 +92,7 @@ export function App(): React.ReactElement {
   const roundEndTick = useUiStore((state) => state.roundEndTick);
   const roundReferenceByWindow = useUiStore((state) => state.roundReferenceByWindow);
   const roundUnchangedByWindow = useUiStore((state) => state.roundUnchangedByWindow);
+  const rewrites = useUiStore((state) => state.rewrites);
   const roundInterventions = useUiStore((state) => state.roundInterventions);
   const chartSamples = useUiStore((state) => state.chartSamples);
   const liveExportsPerMinute =
@@ -582,6 +583,25 @@ export function App(): React.ReactElement {
             </div>
           ) : null}
           {message !== null ? <div className="message">{message}</div> : null}
+          <div className="rewrites-list">
+            <div className="panel-title">Rewrites</div>
+            {rewrites.length === 0 ? (
+              <div className="rewrite-empty">No rewrites yet</div>
+            ) : (
+              rewrites
+                .slice(-4)
+                .reverse()
+                .map((entry) => (
+                  <div
+                    key={`${entry.controllerId}-${entry.number}`}
+                    className="rewrite-entry"
+                  >
+                    Rewrite {entry.number} deployed {entry.secondsAfterMove.toFixed(1)} s after
+                    your move: {entry.phrases.join(' · ')}
+                  </div>
+                ))
+            )}
+          </div>
         </aside>
         <div className="canvas-column">
           {view === 'scene' ? <FactoryScene /> : <DebugCanvas />}

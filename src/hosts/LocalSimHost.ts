@@ -5,12 +5,14 @@ import type {
   Envelope,
   Physics,
   Scenario,
+  Settings,
   SimHost,
   WorldState,
 } from '../contracts';
 import { ControllerSchema } from '../contracts';
 import { applyCommand, createWorld, fork, policyController, tick } from '../sim';
 import { getScenario } from '../scenarios';
+import type { ControllerChangeLog, SimHostLog } from './sim-host-log';
 
 const TICK_MS = 100;
 const physics: Physics = { aetherite: null };
@@ -24,13 +26,24 @@ type StateListener = (state: WorldState) => void;
  * 100 ms timestep, scaled by `setSpeed`, and `step()` advances one tick
  * synchronously for tests.
  */
+export interface LocalSimHostOptions {
+  onLog?: (record: SimHostLog) => void;
+}
+
 export class LocalSimHost implements SimHost {
+  readonly logs: SimHostLog[] = [];
+  private readonly onLog?: (record: SimHostLog) => void;
+  private pendingChange: { before: Settings | null; controllerId: string; effectiveTick: number } | null = null;
   private scenario: Scenario | null = null;
   private world: WorldState | null = null;
   private readonly controllers = new Map<string, Decide>();
   private listeners: StateListener[] = [];
   private speed: Speed = 1;
   private timer: ReturnType<typeof setInterval> | null = null;
+
+  constructor(options: LocalSimHostOptions = {}) {
+    this.onLog = options.onLog;
+  }
 
   async start(init: {
     scenarioId: string;
@@ -46,6 +59,7 @@ export class LocalSimHost implements SimHost {
       init.snapshot === null
         ? createWorld(scenario, init.seed)
         : fork(init.snapshot);
+    this.pendingChange = null;
     this.startTimer();
   }
 
@@ -72,7 +86,15 @@ export class LocalSimHost implements SimHost {
     if (env.cmd.kind === 'set_controller' && !this.controllers.has(env.cmd.controllerId)) {
       return { ok: false, reason: 'invalid_target' };
     }
-    return applyCommand(this.scenario, this.world, env);
+    const result = applyCommand(this.scenario, this.world, env);
+    if (result.ok && env.cmd.kind === 'set_controller') {
+      this.pendingChange = {
+        before: null,
+        controllerId: env.cmd.controllerId,
+        effectiveTick: result.effectiveTick,
+      };
+    }
+    return result;
   }
 
   onState(cb: StateListener): () => void {
@@ -101,8 +123,33 @@ export class LocalSimHost implements SimHost {
   /** Manual single tick for tests (bypasses the timer, not the current speed). */
   step(): void {
     if (this.scenario === null || this.world === null) return;
+    const decisionTick = this.world.tick;
+    if (
+      this.pendingChange !== null &&
+      this.pendingChange.before === null &&
+      decisionTick >= this.pendingChange.effectiveTick
+    ) {
+      this.pendingChange.before = structuredClone(this.world.settings);
+    }
     const decide = this.decideFor(this.world.controllerId);
     tick(this.scenario, this.world, physics, decide);
+    if (
+      this.pendingChange !== null &&
+      this.pendingChange.before !== null &&
+      decisionTick % 10 === 0 &&
+      this.world.controllerId === this.pendingChange.controllerId
+    ) {
+      const change = this.pendingChange;
+      this.pendingChange = null;
+      const record: ControllerChangeLog = {
+        type: 'controller.change',
+        tick: decisionTick,
+        before: change.before!,
+        after: structuredClone(this.world.settings),
+      };
+      this.logs.push(record);
+      this.onLog?.(record);
+    }
     for (let i = 0; i < this.listeners.length; i++) {
       this.listeners[i]!(fork(this.world));
     }
@@ -112,6 +159,7 @@ export class LocalSimHost implements SimHost {
     this.stopTimer();
     this.listeners = [];
     this.controllers.clear();
+    this.pendingChange = null;
     this.scenario = null;
     this.world = null;
   }

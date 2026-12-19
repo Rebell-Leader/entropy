@@ -14,6 +14,7 @@ export function CodeView({ open, onToggle }: CodeViewProps): React.ReactElement 
   const candidates = useUiStore((state) => state.candidates);
   const selectedCandidateId = useUiStore((state) => state.selectedCandidateId);
   const liveCandidateId = useUiStore((state) => state.liveCandidate?.id ?? null);
+  const candidateChanges = useUiStore((state) => state.candidateChanges);
   if (!open) {
     return (
       <aside className="code-view code-view-collapsed">
@@ -53,9 +54,12 @@ export function CodeView({ open, onToggle }: CodeViewProps): React.ReactElement 
           </>
         )}
       </div>
+      {selected !== null && candidateChanges[selected.id] !== undefined ? (
+        <div className="code-changes">{candidateChanges[selected.id]!.join(' · ')}</div>
+      ) : null}
       {selected !== null && selected.diagnosis !== null ? (
         <div className="code-diagnosis">
-          <span className="tag">diagnosis</span> {selected.diagnosis}
+          <span className="tag">model's note</span> {selected.diagnosis}
         </div>
       ) : null}
       {selected !== null ? (

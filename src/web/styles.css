@@ -1247,3 +1247,58 @@ body,
   text-align: left;
   white-space: nowrap;
 }
+
+
+.commit-banner-rewrite {
+  border-bottom-color: var(--accent-flow);
+}
+
+.commit-banner-rewrite-text {
+  font-size: 18px;
+  line-height: 1.25;
+  white-space: normal;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.rewrites-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+.rewrite-empty {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.rewrite-entry {
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--text);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 4px 6px;
+}
+
+.candidate-note {
+  font-size: 10px;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+.model-note-label {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.code-changes {
+  color: var(--accent-power);
+  font-size: 11px;
+  line-height: 1.35;
+}

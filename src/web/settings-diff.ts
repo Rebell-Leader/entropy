@@ -1,4 +1,4 @@
-import type { Settings } from '../contracts';
+import type { Scenario, Settings } from '../contracts';
 import { crossingDisplayName, machineDisplayName } from './scene-utils';
 
 const LANE_NAMES: Record<string, string> = {
@@ -102,4 +102,98 @@ export function settingsChangeSummary(before: Settings, after: Settings): string
   const changes = settingsChangeLines(before, after);
   if (changes.length === 0) return null;
   return changes.slice(0, 3).join(' · ');
+}
+
+
+function laneWeight(settings: Settings, lane: string): number {
+  return laneSetting(settings, lane)?.weight ?? 0;
+}
+
+function laneTotalWeight(settings: Settings): number {
+  let total = 0;
+  for (let i = 0; i < settings.lanes.length; i++) total += settings.lanes[i]!.weight;
+  return total;
+}
+
+/** Plain-language phrases for a live controller change, in priority order (max 3). */
+export function describeSettingsChange(
+  before: Settings,
+  after: Settings,
+  scenario: Scenario,
+): string[] {
+  const phrases: string[] = [];
+  const add = (phrase: string): void => {
+    if (phrases.length < 3) phrases.push(phrase);
+  };
+
+  if (before.backup.enabled !== after.backup.enabled) {
+    add(after.backup.enabled ? 'switched the backup mine on' : 'switched the backup mine off');
+  }
+
+  for (let i = 0; i < scenario.crossings.length; i++) {
+    const id = scenario.crossings[i]!.id;
+    if (before.avoid.indexOf(id) < 0 && after.avoid.indexOf(id) >= 0) {
+      add(`trucks now avoid the ${crossingDisplayName(id)}`);
+    }
+  }
+  for (let i = 0; i < scenario.crossings.length; i++) {
+    const id = scenario.crossings[i]!.id;
+    if (before.avoid.indexOf(id) >= 0 && after.avoid.indexOf(id) < 0) {
+      add(`trucks use the ${crossingDisplayName(id)} again`);
+    }
+  }
+
+  if (before.routing !== after.routing) {
+    add(
+      after.routing === 'least_congested'
+        ? 'trucks take the least crowded route'
+        : 'trucks take the shortest route',
+    );
+  }
+
+  const beforeTotal = laneTotalWeight(before);
+  const afterTotal = laneTotalWeight(after);
+  let increaseLane: string | null = null;
+  let increaseDelta = 0;
+  let decreaseLane: string | null = null;
+  let decreaseDelta = 0;
+  for (let i = 0; i < scenario.lanes.length; i++) {
+    const lane = scenario.lanes[i]!;
+    const beforeShare =
+      beforeTotal > 0 ? (laneWeight(before, lane.id) * 100) / beforeTotal : 0;
+    const afterShare =
+      afterTotal > 0 ? (laneWeight(after, lane.id) * 100) / afterTotal : 0;
+    const delta = afterShare - beforeShare;
+    if (delta > increaseDelta) {
+      increaseDelta = delta;
+      increaseLane = lane.id;
+    }
+    if (delta < decreaseDelta) {
+      decreaseDelta = delta;
+      decreaseLane = lane.id;
+    }
+  }
+  if (increaseLane !== null && increaseDelta >= 5 - 1e-9) {
+    const lane = scenario.lanes.find((entry) => entry.id === increaseLane);
+    if (lane !== undefined) {
+      add(`more trucks on ${machineDisplayName(lane.from)} → ${machineDisplayName(lane.to)}`);
+    }
+  }
+  if (decreaseLane !== null && -decreaseDelta >= 5 - 1e-9) {
+    const lane = scenario.lanes.find((entry) => entry.id === decreaseLane);
+    if (lane !== undefined) {
+      add(`fewer trucks on ${machineDisplayName(lane.from)} → ${machineDisplayName(lane.to)}`);
+    }
+  }
+
+  const beforeFirst = before.powerOrder[0];
+  const afterFirst = after.powerOrder[0];
+  if (afterFirst !== undefined && afterFirst !== beforeFirst) {
+    add(`${machineDisplayName(afterFirst)} gets power first`);
+  }
+
+  if (phrases.length === 0) {
+    return ['same settings right now; the new code reacts differently later'];
+  }
+  return phrases;
 }

@@ -60,6 +60,7 @@ export function CandidateTray(): React.ReactElement {
   const selectCandidate = useUiStore((state) => state.selectCandidate);
   const commitForecast = useUiStore((state) => state.commitForecast);
   const commitChanges = useUiStore((state) => state.commitChanges);
+  const candidateChanges = useUiStore((state) => state.candidateChanges);
   const [now, setNow] = useState(() => performance.now());
 
   useEffect(() => {
@@ -141,17 +142,28 @@ export function CandidateTray(): React.ReactElement {
                 <div className="candidate-timing">
                   {candidateTimingLabel(candidate, secondsSinceCommand)}
                 </div>
-                <div className="candidate-diagnosis">
-                  {candidate.diagnosis ??
-                    (candidate.origin === 'heuristic'
-                      ? 'Hand-written congestion baseline'
-                      : candidate.origin === 'mutation'
-                        ? 'Policy mutation'
-                        : '—')}
-                </div>
-                {commitChanges !== null && commitChanges.candidateId === candidate.id ? (
+                {candidateChanges[candidate.id] !== undefined &&
+                candidateChanges[candidate.id]!.length > 0 ? (
+                  <div className="candidate-changes">
+                    {candidateChanges[candidate.id]!.join(' · ')}
+                  </div>
+                ) : commitChanges !== null && commitChanges.candidateId === candidate.id ? (
                   <div className="candidate-changes">{commitChanges.changes}</div>
                 ) : null}
+                <div className="candidate-diagnosis candidate-note">
+                  {candidate.diagnosis !== null ? (
+                    <>
+                      <span className="model-note-label">model's note</span>{' '}
+                      {candidate.diagnosis}
+                    </>
+                  ) : candidate.origin === 'heuristic' ? (
+                    'Hand-written congestion baseline'
+                  ) : candidate.origin === 'mutation' ? (
+                    'Policy mutation'
+                  ) : (
+                    '—'
+                  )}
+                </div>
                 <CandidateSparkline candidate={candidate} incumbent={incumbent} />
                 <div className="candidate-meta">
                   {actual !== null ? (

@@ -1,4 +1,5 @@
 import type { Scenario, SimHost, WorldState } from '../contracts';
+import type { SimHostLog } from '../hosts';
 import { LocalSimHost } from '../hosts/LocalSimHost';
 import { WorkerSimHost } from '../hosts/WorkerSimHost';
 import { buildSplitRiverWarmStart, splitRiverScenario } from '../scenarios/split-river';
@@ -8,6 +9,7 @@ import {
   registerClientController,
 } from './controller-registry';
 import { effectsExpired } from './effects';
+import { describeSettingsChange } from './settings-diff';
 import { createChartTracker, type ChartTracker } from './live-chart';
 import { appendRunLog, resetRunLog } from './run-log';
 import { useUiStore, type SimSpeed } from './store';
@@ -49,12 +51,24 @@ export async function startClientSim(options: StartClientSimOptions = {}): Promi
   lastActualCandidateId = null;
   resetRunLog(seed, useUiStore.getState().providerLabel);
   const useWorker = typeof Worker !== 'undefined';
+  const onHostLog = (record: SimHostLog): void => {
+    if (record.type === 'controller.change') {
+      const phrases = describeSettingsChange(record.before, record.after, scenario);
+      appendRunLog({
+        type: 'controller.change',
+        tick: record.tick,
+        before: record.before,
+        after: record.after,
+        phrases,
+      });
+      useUiStore.getState().applyRewriteChange(phrases, record.tick);
+      return;
+    }
+    appendRunLog(record as unknown as { type: string; [key: string]: unknown });
+  };
   const h: SimHost = useWorker
-    ? new WorkerSimHost({
-        onLog: (record) =>
-          appendRunLog(record as unknown as { type: string; [key: string]: unknown }),
-      })
-    : new LocalSimHost();
+    ? new WorkerSimHost({ onLog: onHostLog })
+    : new LocalSimHost({ onLog: onHostLog });
   const speed = options.speed ?? 1;
   h.setSpeed(speed);
   unsubscribe = h.onState((state) => {

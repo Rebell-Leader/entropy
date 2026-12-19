@@ -18,7 +18,7 @@ export interface RoundIntervention {
 export type SimSpeed = 0 | 1 | 2 | 4;
 export type SearchStatus = 'idle' | 'searching' | 'done' | 'aborted' | 'stopped' | 'error';
 export type ReplayStatus = 'idle' | 'replaying' | 'ok' | 'failed';
-export const COMMIT_BANNER_MS = 6000;
+export const COMMIT_BANNER_MS = 8000;
 
 export interface CommitBanner {
   candidateId: string;
@@ -27,6 +27,31 @@ export interface CommitBanner {
   providerLabel: string;
   committedAt: number;
   changes: string | null;
+  rewriteNumber?: number;
+  secondsAfterMove?: number;
+  phrases?: string[];
+}
+
+export interface PendingRewrite {
+  number: number;
+  candidateId: string;
+  controllerId: string;
+  origin: string;
+  diagnosis: string | null;
+  providerLabel: string;
+  committedAt: number;
+  secondsAfterMove: number;
+  tick: number;
+}
+
+export interface RewriteEntry {
+  number: number;
+  candidateId: string;
+  controllerId: string;
+  secondsAfterMove: number;
+  phrases: string[];
+  committedAt: number;
+  tick: number;
 }
 
 export interface CommitChanges {
@@ -81,6 +106,9 @@ interface UiState {
   referenceExportsPerMinute: number | null;
   commitBanner: CommitBanner | null;
   commitChanges: CommitChanges | null;
+  rewrites: RewriteEntry[];
+  pendingRewrites: PendingRewrite[];
+  candidateChanges: Record<string, string[]>;
   runLogCount: number;
   replayStatus: ReplayStatus;
   replayMessage: string | null;
@@ -123,6 +151,8 @@ interface UiState {
   updateCommitBannerChanges: (candidateId: string, changes: string | null) => void;
   clearCommitBanner: () => void;
   setCommitChanges: (commitChanges: CommitChanges | null) => void;
+  queueRewrite: (pending: Omit<PendingRewrite, 'number'>) => void;
+  applyRewriteChange: (phrases: string[], tick: number) => void;
   setRunLogCount: (count: number) => void;
   setReplayState: (status: ReplayStatus, message: string | null) => void;
   beginRound: () => void;
@@ -169,6 +199,9 @@ export const useUiStore = create<UiState>((set, get) => ({
   referenceExportsPerMinute: null,
   commitBanner: null,
   commitChanges: null,
+  rewrites: [],
+  pendingRewrites: [],
+  candidateChanges: {},
   runLogCount: 0,
   replayStatus: 'idle',
   replayMessage: null,
@@ -271,6 +304,49 @@ export const useUiStore = create<UiState>((set, get) => ({
     }),
   clearCommitBanner: () => set({ commitBanner: null }),
   setCommitChanges: (commitChanges) => set({ commitChanges }),
+  queueRewrite: (pending) =>
+    set((state) => ({
+      pendingRewrites: [
+        ...state.pendingRewrites,
+        {
+          ...pending,
+          number: state.rewrites.length + state.pendingRewrites.length + 1,
+        },
+      ],
+    })),
+  applyRewriteChange: (phrases, tick) =>
+    set((state) => {
+      const pending = state.pendingRewrites[0];
+      if (pending === undefined) return {};
+      const entry: RewriteEntry = {
+        number: pending.number,
+        candidateId: pending.candidateId,
+        controllerId: pending.controllerId,
+        secondsAfterMove: pending.secondsAfterMove,
+        phrases: phrases.slice(),
+        committedAt: pending.committedAt,
+        tick,
+      };
+      return {
+        pendingRewrites: state.pendingRewrites.slice(1),
+        rewrites: [...state.rewrites, entry],
+        candidateChanges: {
+          ...state.candidateChanges,
+          [pending.candidateId]: phrases.slice(),
+        },
+        commitBanner: {
+          candidateId: pending.candidateId,
+          origin: pending.origin,
+          diagnosis: pending.diagnosis,
+          providerLabel: pending.providerLabel,
+          committedAt: pending.committedAt,
+          changes: phrases.join(' · '),
+          rewriteNumber: pending.number,
+          secondsAfterMove: pending.secondsAfterMove,
+          phrases: phrases.slice(),
+        },
+      };
+    }),
   setRunLogCount: (runLogCount) => set({ runLogCount }),
   setReplayState: (replayStatus, replayMessage) => set({ replayStatus, replayMessage }),
   beginRound: () =>
@@ -285,6 +361,9 @@ export const useUiStore = create<UiState>((set, get) => ({
       roundStartedAt: null,
       roundSearchInterventionId: null,
       liveCandidate: null,
+      rewrites: [],
+      pendingRewrites: [],
+      candidateChanges: {},
     }),
   activateRound: ({ startTick, endTick, referenceByWindow, startedAt }) =>
     set({
@@ -298,6 +377,9 @@ export const useUiStore = create<UiState>((set, get) => ({
       roundStartedAt: startedAt,
       roundSearchInterventionId: null,
       liveCandidate: null,
+      rewrites: [],
+      pendingRewrites: [],
+      candidateChanges: {},
     }),
   recordRoundIntervention: (intervention) =>
     set((state) => ({
@@ -340,6 +422,9 @@ export const useUiStore = create<UiState>((set, get) => ({
       referenceExportsPerMinute: null,
       commitBanner: null,
       commitChanges: null,
+      rewrites: [],
+      pendingRewrites: [],
+      candidateChanges: {},
       runLogCount: 0,
       replayStatus: 'idle',
       replayMessage: null,

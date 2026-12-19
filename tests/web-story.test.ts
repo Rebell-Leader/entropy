@@ -281,7 +281,7 @@ describe('story on screen and scene readability (steer 2026-12-18 14:35)', () =>
     expect(useUiStore.getState().chartSamples).toHaveLength(1);
     expect(useUiStore.getState().chartForecasts).toHaveLength(1);
     expect(useUiStore.getState().referenceExportsPerMinute).toBe(11);
-    expect(COMMIT_BANNER_MS).toBe(6000);
+    expect(COMMIT_BANNER_MS).toBe(8000);
     store.showCommitBanner({
       candidateId: 'g1-model-0-0',
       origin: 'model',

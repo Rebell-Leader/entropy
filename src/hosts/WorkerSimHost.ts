@@ -3,28 +3,24 @@ import type {
   Controller,
   Envelope,
   Scenario,
+  Settings,
   SimHost,
   WorldState,
 } from '../contracts';
 import { ControllerSchema } from '../contracts';
 import { getScenario } from '../scenarios';
 import { fork } from '../sim';
+import type { ControllerChangeLog, ControllerRevertedLog, SimHostLog } from './sim-host-log';
 import type { WorkerLike, WorkerMessageEvent } from './worker-like';
 
 const DEFAULT_WATCHDOG_MS = 1000;
 
-export interface ControllerRevertedLog {
-  type: 'controller.reverted';
-  tick: number;
-  fromId: string;
-  toId: string;
-  reason: string;
-}
+export type { ControllerRevertedLog } from './sim-host-log';
 
 interface WorkerSimHostOptions {
   watchdogMs?: number;
   workerFactory?: () => WorkerLike;
-  onLog?: (record: ControllerRevertedLog) => void;
+  onLog?: (record: SimHostLog) => void;
 }
 
 interface PendingRequest {
@@ -34,7 +30,7 @@ interface PendingRequest {
 type Speed = 0 | 1 | 2 | 4;
 
 export class WorkerSimHost implements SimHost {
-  readonly logs: ControllerRevertedLog[] = [];
+  readonly logs: SimHostLog[] = [];
   private scenario: Scenario | null = null;
   private seed = 1;
   private worker: WorkerLike | null = null;
@@ -47,7 +43,7 @@ export class WorkerSimHost implements SimHost {
   private speed: Speed = 1;
   private readonly watchdogMs: number;
   private readonly workerFactory: () => WorkerLike;
-  private readonly onLog?: (record: ControllerRevertedLog) => void;
+  private readonly onLog?: (record: SimHostLog) => void;
   private watchdogTimer: ReturnType<typeof setTimeout> | null = null;
   private startResolve: (() => void) | null = null;
   private requestId = 1;
@@ -193,7 +189,14 @@ export class WorkerSimHost implements SimHost {
 
   private handleMessage(raw: unknown): void {
     if (raw === null || typeof raw !== 'object') return;
-    const message = raw as { type?: string; state?: WorldState; requestId?: number };
+    const message = raw as {
+      type?: string;
+      state?: WorldState;
+      requestId?: number;
+      tick?: number;
+      before?: Settings;
+      after?: Settings;
+    };
     if (message.type === 'state' && message.state !== undefined) {
       const state = message.state;
       const controllerId = state.controllerId;
@@ -212,6 +215,22 @@ export class WorkerSimHost implements SimHost {
         this.startResolve = null;
         resolve();
       }
+      return;
+    }
+    if (
+      message.type === 'controller.change' &&
+      typeof message.tick === 'number' &&
+      message.before !== undefined &&
+      message.after !== undefined
+    ) {
+      const record: ControllerChangeLog = {
+        type: 'controller.change',
+        tick: message.tick,
+        before: message.before,
+        after: message.after,
+      };
+      this.logs.push(record);
+      this.onLog?.(record);
       return;
     }
     if (message.type === 'register_result' || message.type === 'command_result') {

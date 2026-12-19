@@ -3,9 +3,7 @@ import type {
   RolloutCommand,
   RolloutHost,
   Scenario,
-  Settings,
   SimHost,
-  WorldState,
 } from '../contracts';
 import { HttpProvider } from '../hosts/HttpProvider';
 import { LocalRolloutHost } from '../hosts/LocalRolloutHost';
@@ -28,7 +26,6 @@ import {
   recordChartCommitForecast,
 } from './sim-client';
 import { runRoundCounterfactual, runRoundReference } from './round';
-import { settingsChangeSummary } from './settings-diff';
 import { useUiStore } from './store';
 
 export const SEARCH_HORIZON = FORECAST_HORIZON;
@@ -96,75 +93,25 @@ export async function runClientSearch(options: RunClientSearchOptions): Promise<
     });
     store.setForecast(incumbentForecast.summary.exports);
   }
-  let latestState: WorldState = live;
-  const pendingDiffs: { candidateId: string; controllerId: string; before: Settings }[] = [];
-  let unsubscribeState: (() => void) | null = null;
-  const sameSettings = (a: Settings, b: Settings): boolean =>
-    JSON.stringify(a) === JSON.stringify(b);
-  const resolvePendingDiffs = (state: WorldState): void => {
-    for (let i = pendingDiffs.length - 1; i >= 0; i--) {
-      const pending = pendingDiffs[i]!;
-      if (state.controllerId !== pending.controllerId) continue;
-      // The new controller's first decide() runs on the next tick divisible by 10.
-      if (state.tick % 10 !== 0 && sameSettings(state.settings, pending.before)) continue;
-      const changes = settingsChangeSummary(pending.before, state.settings);
-      const store = useUiStore.getState();
-      store.updateCommitBannerChanges(pending.candidateId, changes);
-      if (changes !== null) store.setCommitChanges({ candidateId: pending.candidateId, changes });
-      pendingDiffs.splice(i, 1);
-    }
-    if (pendingDiffs.length === 0 && unsubscribeState !== null) {
-      unsubscribeState();
-      unsubscribeState = null;
-    }
-  };
-  unsubscribeState = simHost.onState((state) => {
-    latestState = state;
-    resolvePendingDiffs(state);
+  const result = await runSearchLoop({
+    scenario,
+    simHost,
+    rolloutHost,
+    provider,
+    heuristic: { kind: 'code', code: congestionSource },
+    heuristicMode: 'reference',
+    incumbent,
+    horizon: SEARCH_HORIZON,
+    maxGenerations: SEARCH_MAX_GENERATIONS,
+    providerCalls: SEARCH_PROVIDER_CALLS,
+    mutations: SEARCH_MUTATIONS,
+    signal,
+    onLog: (record) => {
+      handleSearchLog(record);
+      options.onLog?.(record);
+    },
   });
-  let result: SearchResult;
-  try {
-    result = await runSearchLoop({
-      scenario,
-      simHost,
-      rolloutHost,
-      provider,
-      heuristic: { kind: 'code', code: congestionSource },
-      heuristicMode: 'reference',
-      incumbent,
-      horizon: SEARCH_HORIZON,
-      maxGenerations: SEARCH_MAX_GENERATIONS,
-      providerCalls: SEARCH_PROVIDER_CALLS,
-      mutations: SEARCH_MUTATIONS,
-      signal,
-      onLog: (record) => {
-        handleSearchLog(record);
-        if (record.type === 'controller.commit') {
-          pendingDiffs.push({
-            candidateId: record.candidateId,
-            controllerId: record.controllerId,
-            before: latestState.settings,
-          });
-        }
-        options.onLog?.(record);
-      },
-    });
-  } finally {
-    if (pendingDiffs.length === 0) {
-      unsubscribeState?.();
-      unsubscribeState = null;
-    } else {
-      // Keep listening until the committed controller's first decide() lands.
-      const stop = unsubscribeState;
-      setTimeout(() => {
-        stop?.();
-      }, 6000);
-    }
-  }
-  if (!signal?.aborted) {
-    resolvePendingDiffs(await simHost.snapshot());
-    updateSearchResult(result);
-  }
+  if (!signal?.aborted) updateSearchResult(result);
   return result;
 }
 
@@ -200,13 +147,15 @@ function handleSearchLog(record: SearchLogRecord): void {
     if (store.timeToFixSeconds === null) store.setTimeToFix(timeToFixSeconds);
     const candidate = store.candidates.find((entry) => entry.id === record.candidateId);
     if (candidate !== undefined) store.setLiveCandidate(candidate);
-    store.showCommitBanner({
+    store.queueRewrite({
       candidateId: record.candidateId,
-      origin: candidate?.origin ?? 'model',
+      controllerId: record.controllerId,
+      origin: candidate?.origin ?? record.origin ?? 'model',
       diagnosis: candidate?.diagnosis ?? null,
       providerLabel: store.providerLabel,
       committedAt: now,
-      changes: null,
+      secondsAfterMove: timeToFixSeconds,
+      tick: record.tick,
     });
     store.setForecast(record.forecastExports);
     store.recordCandidateForecast(record.candidateId, record.forecastExports);

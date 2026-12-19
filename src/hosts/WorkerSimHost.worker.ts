@@ -3,6 +3,7 @@ import type {
   Decide,
   Envelope,
   Scenario,
+  Settings,
   WorldState,
 } from '../contracts';
 import { ControllerSchema } from '../contracts';
@@ -53,6 +54,7 @@ let world: WorldState | null = null;
 let controllers = new Map<string, Decide>();
 let speed = 1;
 let timer: ReturnType<typeof setInterval> | null = null;
+let pendingChange: { before: Settings | null; controllerId: string; effectiveTick: number } | null = null;
 
 function makeDecide(controller: Controller): { ok: true; decide: Decide } | { ok: false; reason: string } {
   const parsed = ControllerSchema.safeParse(controller);
@@ -78,8 +80,31 @@ function postState(): void {
 
 function stepOnce(): void {
   if (scenario === null || world === null) return;
+  const decisionTick = world.tick;
+  if (
+    pendingChange !== null &&
+    pendingChange.before === null &&
+    decisionTick >= pendingChange.effectiveTick
+  ) {
+    pendingChange.before = structuredClone(world.settings);
+  }
   const decide = controllers.get(world.controllerId) ?? (() => ({}));
   tick(scenario, world, PHYSICS, decide);
+  if (
+    pendingChange !== null &&
+    pendingChange.before !== null &&
+    decisionTick % 10 === 0 &&
+    world.controllerId === pendingChange.controllerId
+  ) {
+    const change = pendingChange;
+    pendingChange = null;
+    scope.postMessage({
+      type: 'controller.change',
+      tick: decisionTick,
+      before: change.before!,
+      after: structuredClone(world.settings),
+    });
+  }
   postState();
 }
 
@@ -105,6 +130,7 @@ scope.onmessage = (event) => {
     scenario = message.scenario;
     world = message.snapshot === null ? createWorld(scenario, message.seed) : fork(message.snapshot);
     controllers = new Map<string, Decide>();
+    pendingChange = null;
     for (const entry of message.controllers) {
       const compiled = makeDecide(entry.controller);
       if (compiled.ok) controllers.set(entry.id, compiled.decide);
@@ -148,6 +174,13 @@ scope.onmessage = (event) => {
       return;
     }
     const result = applyCommand(scenario, world, message.envelope);
+    if (result.ok && message.envelope.cmd.kind === 'set_controller') {
+      pendingChange = {
+        before: null,
+        controllerId: message.envelope.cmd.controllerId,
+        effectiveTick: result.effectiveTick,
+      };
+    }
     postState();
     scope.postMessage({ type: 'command_result', requestId: message.requestId, result });
     return;

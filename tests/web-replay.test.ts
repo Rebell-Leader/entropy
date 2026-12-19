@@ -61,6 +61,13 @@ function buildLog(): RunLogRecord[] {
     id: 'c2',
     controller: { kind: 'policy', policy: secondPolicy },
   });
+  records.push({
+    type: 'controller.change',
+    tick: 2600,
+    before: defaultSettings(scenario),
+    after: secondPolicy.base,
+    phrases: ['switched the backup mine on'],
+  });
   const commitEnvelope: Envelope = {
     id: 'cmd-commit',
     expectedRevision: state.revision,

@@ -14,6 +14,20 @@ export function CommitBanner(): React.ReactElement | null {
   }, [banner, clearCommitBanner]);
 
   if (banner === null) return null;
+  if (
+    banner.phrases !== undefined &&
+    banner.rewriteNumber !== undefined &&
+    banner.secondsAfterMove !== undefined
+  ) {
+    return (
+      <div className="commit-banner commit-banner-rewrite" role="status">
+        <div className="commit-banner-detail commit-banner-rewrite-text">
+          Rewrite {banner.rewriteNumber} deployed {banner.secondsAfterMove.toFixed(1)} s after
+          your move: {banner.phrases.join(' · ')}
+        </div>
+      </div>
+    );
+  }
   const diagnosis =
     banner.diagnosis !== null && banner.diagnosis.length > 0
       ? banner.diagnosis
