@@ -1,0 +1,27 @@
+{"type": "run.start", "scenarioId": "split-river", "scenarioVersion": 1, "engineVersion": "0.1.0", "seed": 1, "provider": "fixture"}
+{"type": "checkpoint", "tick": 2400, "hash": "00000000", "exports": 42}
+{"type": "round.start", "tick": 2400, "endTick": 4200, "seed": 1, "referenceByWindow": [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4], "interventionsAllowed": 3}
+{"type": "checkpoint", "tick": 2500, "hash": "000009c4", "exports": 44}
+{"type": "checkpoint", "tick": 2600, "hash": "00000a28", "exports": 48}
+{"type": "checkpoint", "tick": 2700, "hash": "00000a8c", "exports": 52}
+{"type": "checkpoint", "tick": 2800, "hash": "00000af0", "exports": 55}
+{"type": "checkpoint", "tick": 2900, "hash": "00000b54", "exports": 59}
+{"type": "checkpoint", "tick": 3000, "hash": "00000bb8", "exports": 63}
+{"type": "checkpoint", "tick": 3100, "hash": "00000c1c", "exports": 67}
+{"type": "checkpoint", "tick": 3200, "hash": "00000c80", "exports": 71}
+{"type": "checkpoint", "tick": 3300, "hash": "00000ce4", "exports": 75}
+{"type": "checkpoint", "tick": 3400, "hash": "00000d48", "exports": 79}
+{"type": "checkpoint", "tick": 3500, "hash": "00000dac", "exports": 83}
+{"type": "checkpoint", "tick": 3600, "hash": "00000e10", "exports": 87}
+{"type": "checkpoint", "tick": 3700, "hash": "00000e74", "exports": 91}
+{"type": "checkpoint", "tick": 3800, "hash": "00000ed8", "exports": 95}
+{"type": "checkpoint", "tick": 3900, "hash": "00000f3c", "exports": 99}
+{"type": "checkpoint", "tick": 4000, "hash": "00000fa0", "exports": 103}
+{"type": "checkpoint", "tick": 4100, "hash": "00001004", "exports": 107}
+{"type": "checkpoint", "tick": 4200, "hash": "00001068", "exports": 111}
+{"type": "round.intervention", "tick": 2410, "label": "Close Central bridge · 60 s", "command": {"kind": "close_crossing", "target": "bridge_central", "durationTicks": 600}}
+{"type": "controller.commit", "tick": 2420, "candidateId": "g1-model-0-0", "controllerId": "ctrl_1_1_g1-model-0-0", "forecastExports": 54, "timeToFixSeconds": 2.4}
+{"type": "round.intervention", "tick": 3000, "label": "Cut firm power 50% · 2 min", "command": {"kind": "cut_power", "source": "firm", "pct": 50, "durationTicks": 1200}}
+{"type": "controller.commit", "tick": 3030, "candidateId": "g2-model-0-0", "controllerId": "ctrl_1_1_g2-model-0-0", "forecastExports": 55, "timeToFixSeconds": 4.1}
+{"type": "round.intervention", "tick": 3500, "label": "Add 2 haulers", "command": {"kind": "add_units", "count": 2}}
+{"type": "round.end", "tick": 4200, "percent": 95.8, "worstStretchPercent": 87.5, "commits": 2, "medianTimeToFixSeconds": 3.3, "interventions": ["Close Central bridge · 60 s", "Cut firm power 50% · 2 min", "Add 2 haulers"]}

@@ -197,6 +197,8 @@ export function getClientHost(): SimHost | null {
 }
 
 export function setClientSpeed(speed: SimSpeed): void {
+  const roundStatus = useUiStore.getState().roundStatus;
+  if ((roundStatus === 'active' || roundStatus === 'preparing') && speed !== 1) return;
   useUiStore.getState().setSpeed(speed);
   host?.setSpeed(speed);
 }

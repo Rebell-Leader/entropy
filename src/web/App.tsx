@@ -6,6 +6,7 @@ import { CommitBanner } from './CommitBanner';
 import { DebugCanvas } from './DebugCanvas';
 import { FactoryScene } from './FactoryScene';
 import { LiveChart } from './LiveChart';
+import { RoundCard } from './RoundCard';
 import { formatExportsPerMinute } from './live-chart';
 import { requestCommand } from './command-client';
 import {
@@ -18,6 +19,7 @@ import {
 } from './interventions';
 import {
   disposeSearchClient,
+  evaluateClientReference,
   providerFooterHint,
   refreshProviderLabel,
   triggerClientSearch,
@@ -25,8 +27,17 @@ import {
 import {
   appendRunLog,
   downloadRunLog,
+  getRunLogRecords,
   replayClientRunLog,
 } from './run-log';
+import {
+  ROUND_INTERVENTIONS,
+  ROUND_TICKS,
+  liveRoundResilience,
+  roundInterventionsLeft,
+  roundSecondsLeft,
+  summarizeRoundFromLog,
+} from './round';
 import {
   ITEM_ORDER,
   entityDisplayName,
@@ -69,6 +80,11 @@ export function App(): React.ReactElement {
   const replayStatus = useUiStore((state) => state.replayStatus);
   const replayMessage = useUiStore((state) => state.replayMessage);
   const lastCommandAt = useUiStore((state) => state.lastCommandAt);
+  const roundStatus = useUiStore((state) => state.roundStatus);
+  const roundStartTick = useUiStore((state) => state.roundStartTick);
+  const roundEndTick = useUiStore((state) => state.roundEndTick);
+  const roundReferenceByWindow = useUiStore((state) => state.roundReferenceByWindow);
+  const roundInterventions = useUiStore((state) => state.roundInterventions);
   const chartSamples = useUiStore((state) => state.chartSamples);
   const liveExportsPerMinute =
     chartSamples.length > 0 ? chartSamples[chartSamples.length - 1]!.exportsPerMinute : null;
@@ -84,6 +100,26 @@ export function App(): React.ReactElement {
     state === null ? 0 : crossingQueueCount(scenario, state, 'bridge_central');
   const southQueue =
     state === null ? 0 : crossingQueueCount(scenario, state, 'bridge_south');
+  const roundActive = roundStatus === 'active';
+  const roundLocked = roundStatus === 'active' || roundStatus === 'preparing';
+  const interventionsLeft = roundInterventionsLeft(roundInterventions.length);
+  const interventionsExhausted = roundActive && interventionsLeft <= 0;
+  const roundSeconds =
+    roundStartTick !== null && roundEndTick !== null
+      ? roundSecondsLeft(tick, roundEndTick)
+      : 0;
+  const roundLive =
+    roundActive &&
+    roundStartTick !== null &&
+    roundReferenceByWindow !== null &&
+    state !== null
+      ? liveRoundResilience(
+          getRunLogRecords(),
+          roundStartTick,
+          roundReferenceByWindow,
+          tick,
+        )
+      : null;
 
   useEffect(() => {
     const current = getSimState();
@@ -100,6 +136,17 @@ export function App(): React.ReactElement {
   useEffect(() => {
     setCodeOpen(selectedCandidateId !== null);
   }, [selectedCandidateId]);
+
+  useEffect(() => {
+    if (roundStatus !== 'active' || roundEndTick === null) return;
+    if (tick < roundEndTick) return;
+    const summary = summarizeRoundFromLog(getRunLogRecords());
+    if (summary === null) return;
+    appendRunLog({ type: 'round.end', tick: roundEndTick, ...summary });
+    disposeSearchClient();
+    useUiStore.getState().finishRound(summary);
+    setClientSpeed(0);
+  }, [tick, roundStatus, roundEndTick]);
 
   useEffect(() => {
     void refreshProviderLabel();
@@ -168,6 +215,14 @@ export function App(): React.ReactElement {
     const host = getClientHost();
     const current = getSimState();
     if (currentPreview === null || host === null || current === null) return;
+    const roundState = useUiStore.getState();
+    if (
+      roundState.roundStatus === 'active' &&
+      roundState.roundInterventions.length >= ROUND_INTERVENTIONS
+    ) {
+      useUiStore.getState().setMessage('no interventions left this round');
+      return;
+    }
     commandSequence += 1;
     const envelope = {
       id: `ui-command-${Date.now()}-${commandSequence}`,
@@ -178,6 +233,21 @@ export function App(): React.ReactElement {
     appendRunLog({ type: 'command', tick: current.tick, envelope, result });
     if (result.ok) {
       useUiStore.getState().markCommandAccepted(performance.now());
+      const activeRound = useUiStore.getState().roundStatus === 'active';
+      if (activeRound) {
+        const label = describeCommand(currentPreview.command);
+        useUiStore.getState().recordRoundIntervention({
+          tick: current.tick,
+          label,
+          command: currentPreview.command,
+        });
+        appendRunLog({
+          type: 'round.intervention',
+          tick: current.tick,
+          label,
+          command: currentPreview.command,
+        });
+      }
       recordChartCommand(current.tick);
       useUiStore.getState().setMessage(`accepted · effective tick ${result.effectiveTick}`);
       useUiStore.getState().setForecast(currentPreview.previewExports);
@@ -197,6 +267,41 @@ export function App(): React.ReactElement {
     disposeSearchClient();
     await resetClientSim();
     useUiStore.getState().setMessage(null);
+  }
+
+  async function handleStartRound(): Promise<void> {
+    if (useUiStore.getState().roundStatus === 'preparing') return;
+    disposeSearchClient();
+    useUiStore.getState().setSpeed(0);
+    await resetClientSim();
+    useUiStore.getState().beginRound();
+    try {
+      const referenceByWindow = await evaluateClientReference(getClientScenario(), 1);
+      const current = getSimState();
+      const startTick = current?.tick ?? 2400;
+      const endTick = startTick + ROUND_TICKS;
+      useUiStore.getState().activateRound({
+        startTick,
+        endTick,
+        referenceByWindow,
+        startedAt: performance.now(),
+      });
+      appendRunLog({
+        type: 'round.start',
+        tick: startTick,
+        endTick,
+        seed: 1,
+        referenceByWindow,
+        interventionsAllowed: ROUND_INTERVENTIONS,
+      });
+      setClientSpeed(1);
+    } catch (error) {
+      useUiStore.setState({ roundStatus: 'idle' });
+      useUiStore.getState().setMessage(
+        `round reference failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      setClientSpeed(1);
+    }
   }
 
   return (
@@ -255,6 +360,21 @@ export function App(): React.ReactElement {
           <strong>{timeToFixSeconds === null ? '—' : `${timeToFixSeconds.toFixed(2)}s`}</strong>{' '}
           <span className="tag">live</span>
         </div>
+        {roundStatus === 'preparing' ? (
+          <div className="metric round-metric">
+            chaos round <strong>preparing…</strong>
+          </div>
+        ) : null}
+        {roundActive ? (
+          <div className="metric round-metric">
+            interventions left <strong>{interventionsLeft}</strong> · time left{' '}
+            <strong>{roundSeconds}s</strong> · output:{' '}
+            <strong>
+              {roundLive === null ? '…' : `${roundLive.percent.toFixed(1)}%`}
+            </strong>{' '}
+            of normal <span className="tag">live</span>
+          </div>
+        ) : null}
         <div className="metric">{isDay ? 'day' : 'night'}</div>
         <div className="metric">
           policy <strong>{state?.settings.routing ?? 'shortest'}</strong>
@@ -277,6 +397,7 @@ export function App(): React.ReactElement {
                 key={preset.id}
                 type="button"
                 className={preview?.label === preset.label ? 'active' : ''}
+                disabled={interventionsExhausted}
                 onClick={() => void handlePreset(preset)}
               >
                 {preset.label}
@@ -294,7 +415,9 @@ export function App(): React.ReactElement {
             />
             <button
               type="button"
-              disabled={commandBusy || commandText.trim().length === 0}
+              disabled={
+                commandBusy || interventionsExhausted || commandText.trim().length === 0
+              }
               onClick={() => void handleCommandText()}
             >
               {commandBusy ? 'parsing…' : 'Preview command'}
@@ -341,7 +464,12 @@ export function App(): React.ReactElement {
                 </div>
               ) : null}
               <div className="preview-actions">
-                <button type="button" className="confirm" onClick={() => void handleConfirm()}>
+                <button
+                  type="button"
+                  className="confirm"
+                  disabled={interventionsExhausted}
+                  onClick={() => void handleConfirm()}
+                >
                   Confirm
                 </button>
                 <button type="button" onClick={handleCancel}>
@@ -363,13 +491,18 @@ export function App(): React.ReactElement {
               </span>
             ))}
           </div>
+          <RoundCard onPlayAgain={() => void handleStartRound()} />
         </div>
         <CodeView open={codeOpen} onToggle={() => setCodeOpen((open) => !open)} />
       </main>
       <LiveChart />
       <CandidateTray />
       <footer className="controls">
-        <button type="button" onClick={() => setClientSpeed(speed === 0 ? 1 : 0)}>
+        <button
+          type="button"
+          disabled={roundLocked}
+          onClick={() => setClientSpeed(speed === 0 ? 1 : 0)}
+        >
           {speed === 0 ? 'Run' : 'Pause'}
         </button>
         {([1, 2, 4] as SimSpeed[]).map((value) => (
@@ -377,6 +510,7 @@ export function App(): React.ReactElement {
             key={value}
             type="button"
             className={speed === value ? 'active' : ''}
+            disabled={roundLocked}
             onClick={() => setClientSpeed(value)}
           >
             {value}x
@@ -390,6 +524,13 @@ export function App(): React.ReactElement {
           }}
         >
           Search now
+        </button>
+        <button
+          type="button"
+          disabled={roundStatus === 'preparing' || roundStatus === 'active'}
+          onClick={() => void handleStartRound()}
+        >
+          Chaos round
         </button>
         <button
           type="button"

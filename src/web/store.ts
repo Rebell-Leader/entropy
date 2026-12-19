@@ -2,6 +2,15 @@ import { create } from 'zustand';
 import type { Candidate, PlayerCommand } from '../contracts';
 import type { SelectedEntity } from './interventions';
 import type { ChartData, ChartForecast, ChartMarker, ChartSample } from './live-chart';
+import type { RoundSummary } from './round';
+
+export type RoundStatus = 'idle' | 'preparing' | 'active' | 'ended';
+
+export interface RoundIntervention {
+  tick: number;
+  label: string;
+  command: PlayerCommand;
+}
 
 export type SimSpeed = 0 | 1 | 2 | 4;
 export type SearchStatus = 'idle' | 'searching' | 'done' | 'aborted' | 'error';
@@ -71,6 +80,13 @@ interface UiState {
   runLogCount: number;
   replayStatus: ReplayStatus;
   replayMessage: string | null;
+  roundStatus: RoundStatus;
+  roundStartTick: number | null;
+  roundEndTick: number | null;
+  roundReferenceByWindow: number[] | null;
+  roundInterventions: RoundIntervention[];
+  roundSummary: RoundSummary | null;
+  roundStartedAt: number | null;
   setTick: (tick: number) => void;
   setSpeed: (speed: SimSpeed) => void;
   setProviderLabel: (label: string) => void;
@@ -102,6 +118,15 @@ interface UiState {
   setCommitChanges: (commitChanges: CommitChanges | null) => void;
   setRunLogCount: (count: number) => void;
   setReplayState: (status: ReplayStatus, message: string | null) => void;
+  beginRound: () => void;
+  activateRound: (info: {
+    startTick: number;
+    endTick: number;
+    referenceByWindow: number[];
+    startedAt: number;
+  }) => void;
+  recordRoundIntervention: (intervention: RoundIntervention) => void;
+  finishRound: (summary: RoundSummary) => void;
   reset: () => void;
 }
 
@@ -137,6 +162,13 @@ export const useUiStore = create<UiState>((set, get) => ({
   runLogCount: 0,
   replayStatus: 'idle',
   replayMessage: null,
+  roundStatus: 'idle',
+  roundStartTick: null,
+  roundEndTick: null,
+  roundReferenceByWindow: null,
+  roundInterventions: [],
+  roundSummary: null,
+  roundStartedAt: null,
   setTick: (tick) => set({ tick }),
   setSpeed: (speed) => set({ speed }),
   setProviderLabel: (providerLabel) => set({ providerLabel }),
@@ -224,6 +256,35 @@ export const useUiStore = create<UiState>((set, get) => ({
   setCommitChanges: (commitChanges) => set({ commitChanges }),
   setRunLogCount: (runLogCount) => set({ runLogCount }),
   setReplayState: (replayStatus, replayMessage) => set({ replayStatus, replayMessage }),
+  beginRound: () =>
+    set({
+      roundStatus: 'preparing',
+      roundStartTick: null,
+      roundEndTick: null,
+      roundReferenceByWindow: null,
+      roundInterventions: [],
+      roundSummary: null,
+      roundStartedAt: null,
+    }),
+  activateRound: ({ startTick, endTick, referenceByWindow, startedAt }) =>
+    set({
+      roundStatus: 'active',
+      roundStartTick: startTick,
+      roundEndTick: endTick,
+      roundReferenceByWindow: referenceByWindow,
+      roundInterventions: [],
+      roundSummary: null,
+      roundStartedAt: startedAt,
+    }),
+  recordRoundIntervention: (intervention) =>
+    set((state) => ({
+      roundInterventions: [...state.roundInterventions, intervention],
+    })),
+  finishRound: (roundSummary) =>
+    set({
+      roundStatus: 'ended',
+      roundSummary,
+    }),
   reset: () =>
     set({
       tick: 0,
@@ -254,5 +315,12 @@ export const useUiStore = create<UiState>((set, get) => ({
       replayStatus: 'idle',
       replayMessage: null,
       modelUnavailable: false,
+      roundStatus: 'idle',
+      roundStartTick: null,
+      roundEndTick: null,
+      roundReferenceByWindow: null,
+      roundInterventions: [],
+      roundSummary: null,
+      roundStartedAt: null,
     }),
 }));

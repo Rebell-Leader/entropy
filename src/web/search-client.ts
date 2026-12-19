@@ -19,6 +19,7 @@ import {
   recordChartCommit,
   recordChartCommitForecast,
 } from './sim-client';
+import { runRoundReference } from './round';
 import { settingsChangeSummary } from './settings-diff';
 import { useUiStore } from './store';
 
@@ -38,6 +39,13 @@ function getRolloutHost(): WorkerRolloutHost | LocalRolloutHost {
       ? new WorkerRolloutHost(scenario)
       : new LocalRolloutHost(scenario);
   return rolloutHost;
+}
+
+export async function evaluateClientReference(
+  scenario: Scenario,
+  seed = 1,
+): Promise<number[]> {
+  return runRoundReference(getRolloutHost(), scenario, seed);
 }
 
 export interface RunClientSearchOptions {
@@ -143,38 +151,23 @@ export async function runClientSearch(options: RunClientSearchOptions): Promise<
 }
 
 function handleSearchLog(record: SearchLogRecord): void {
-  if (
-    record.type === 'search.generation' ||
-    record.type === 'candidate' ||
-    record.type === 'provider.error' ||
-    record.type === 'reference.evaluated' ||
-    record.type === 'controller.register' ||
-    record.type === 'controller.commit' ||
-    record.type === 'controller.commit_rejected'
-  ) {
-    appendRunLog(record as unknown as { type: string; [key: string]: unknown });
-  }
-  if (record.type === 'candidate') {
-    useUiStore.getState().upsertCandidate(record.candidate);
-  } else if (record.type === 'provider.error') {
-    useUiStore.getState().setModelUnavailable(true);
-  } else if (record.type === 'reference.evaluated') {
-    useUiStore.getState().setHeuristicReference(record.exports);
-  } else if (record.type === 'controller.register') {
-    registerClientController(record.id, record.controller);
-  } else if (record.type === 'controller.commit') {
+  if (record.type === 'controller.commit') {
     const store = useUiStore.getState();
-    if (store.timeToFixSeconds === null) {
-      const acceptedAt = store.lastCommandAt ?? store.searchStartedAt ?? performance.now();
-      store.setTimeToFix(Math.max(0, (performance.now() - acceptedAt) / 1000));
-    }
+    const now = performance.now();
+    const acceptedAt = store.lastCommandAt ?? store.roundStartedAt ?? store.searchStartedAt ?? now;
+    const timeToFixSeconds = Math.max(0, (now - acceptedAt) / 1000);
+    appendRunLog({
+      ...(record as unknown as { type: string; [key: string]: unknown }),
+      timeToFixSeconds,
+    });
+    if (store.timeToFixSeconds === null) store.setTimeToFix(timeToFixSeconds);
     const candidate = store.candidates.find((entry) => entry.id === record.candidateId);
     store.showCommitBanner({
       candidateId: record.candidateId,
       origin: candidate?.origin ?? 'model',
       diagnosis: candidate?.diagnosis ?? null,
       providerLabel: store.providerLabel,
-      committedAt: performance.now(),
+      committedAt: now,
       changes: null,
     });
     store.setForecast(record.forecastExports);
@@ -200,6 +193,26 @@ function handleSearchLog(record: SearchLogRecord): void {
       );
     }
     recordChartCommit(record.tick);
+    return;
+  }
+  if (
+    record.type === 'search.generation' ||
+    record.type === 'candidate' ||
+    record.type === 'provider.error' ||
+    record.type === 'reference.evaluated' ||
+    record.type === 'controller.register' ||
+    record.type === 'controller.commit_rejected'
+  ) {
+    appendRunLog(record as unknown as { type: string; [key: string]: unknown });
+  }
+  if (record.type === 'candidate') {
+    useUiStore.getState().upsertCandidate(record.candidate);
+  } else if (record.type === 'provider.error') {
+    useUiStore.getState().setModelUnavailable(true);
+  } else if (record.type === 'reference.evaluated') {
+    useUiStore.getState().setHeuristicReference(record.exports);
+  } else if (record.type === 'controller.register') {
+    registerClientController(record.id, record.controller);
   }
 }
 

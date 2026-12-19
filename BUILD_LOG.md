@@ -466,3 +466,14 @@
 - Tests: new `tests/resilience.test.ts` covers hand-checked mean, zero-reference skipping/counting, 18-window worst stretch, all-zero references, one-decimal rounding/capping, short stretches, and missing actuals. `npm run check` green (45 files, 389 tests).
 - Note: WP8 L1 merged into master (commit `0469bb4`), pushed, and Vercel production redeployed (`https://entropy-ten-pied.vercel.app`, deployment `entropy-h1pwfvn1a-vaa4207-1464s-projects.vercel.app`); public `/api/health` live.
 - Failed: nothing failed.
+
+## 2026-12-19 14:06 CET · obi · WP9 steps 2–5
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Built step 2: `src/web/round.ts` adds `runRoundReference(rolloutHost, scenario, seed)` running the default controller from `buildSplitRiverWarmStart(seed)` over 1,800 ticks and returning `exportsByWindow`; `search-client.ts` exposes `evaluateClientReference` using the shared rollout worker.
+- Built step 3: footer "Chaos round" resets to warm start, runs the reference with sim paused, activates a 1,800-tick round at 1x (speed controls locked, pause/speed disabled), gives 3 interventions via existing preset/typed command flow and cooldown, records accepted `round.intervention` log records, runs search as usual, and shows HUD metrics `interventions left`, `time left`, and live `output: N% of normal` from `liveRoundResilience`.
+- Built step 4: round-end detection appends `round.end`, summarizes from the run log (`round.start` reference + 100-tick checkpoints + `controller.commit` with `timeToFixSeconds` + `round.intervention`), and shows `RoundCard` with headline "The factory held N% of normal output.", resilience, worst stretch, commits, median time to fix, interventions used, Play again and Download log. Added `tests/fixtures/round-log.jsonl`; `tests/round.test.ts` verifies card model equals recomputation from the fixture log.
+- Built step 5: free play remains the default view; round is one footer button away; first-visit view unchanged.
+- Tests: `tests/round.test.ts` covers same-seed reference, checkpoint windows, fixture-log summary/card model, live resilience, HUD helpers, speed lock and store round transitions. `npm run check` green (46 files, 395 tests); `npm run build` succeeds.
+- Browser check (fixture mode at 1280×720): Chaos round shows 3 interventions left / 177s / output 100.0%, locks speed controls, confirms a preset to 2 interventions left and runs search/cards.
+- Failed: first card render test used `renderToStaticMarkup` with zustand and returned empty; replaced with pure `roundCardModel` assertion against the fixture-log recomputation.
