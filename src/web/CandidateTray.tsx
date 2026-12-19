@@ -144,26 +144,17 @@ export function CandidateTray(): React.ReactElement {
                 </div>
                 {candidateChanges[candidate.id] !== undefined &&
                 candidateChanges[candidate.id]!.length > 0 ? (
-                  <div className="candidate-changes">
+                  <div
+                    className="candidate-changes"
+                    title={candidateChanges[candidate.id]!.join(' · ')}
+                  >
                     {candidateChanges[candidate.id]!.join(' · ')}
                   </div>
                 ) : commitChanges !== null && commitChanges.candidateId === candidate.id ? (
-                  <div className="candidate-changes">{commitChanges.changes}</div>
+                  <div className="candidate-changes" title={commitChanges.changes}>
+                    {commitChanges.changes}
+                  </div>
                 ) : null}
-                <div className="candidate-diagnosis candidate-note">
-                  {candidate.diagnosis !== null ? (
-                    <>
-                      <span className="model-note-label">model's note</span>{' '}
-                      {candidate.diagnosis}
-                    </>
-                  ) : candidate.origin === 'heuristic' ? (
-                    'Hand-written congestion baseline'
-                  ) : candidate.origin === 'mutation' ? (
-                    'Policy mutation'
-                  ) : (
-                    '—'
-                  )}
-                </div>
                 <CandidateSparkline candidate={candidate} incumbent={incumbent} />
                 <div className="candidate-meta">
                   {actual !== null ? (

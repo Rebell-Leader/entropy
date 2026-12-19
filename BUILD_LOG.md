@@ -568,3 +568,13 @@
 - Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
 - Tightened README task-6 wording to the exact model-arm limit and full-loop sentence; `npm run check` green (49 files, 423 tests).
 - Failed: nothing failed.
+
+## 2026-12-19 20:23 CET · obi · W1–W4 post-WP11 defect fixes
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- W1: searches now carry a trigger (`player`, `reopening` with crossing id/name, `scheduled`, or `search_now`), append a `search.trigger` log record, and commit logs carry `triggerKind`/`triggerSeconds`; banner and Rewrites list use the trigger-specific sentence ("after your move", "after the South bridge reopened", "after Search now"). HUD `time to fix` and end-card first rewrite only use player-disruption commits; Search now no longer resets the HUD timer.
+- W2: tray cards show only the committed change phrases on one ellipsis line; the model's note is removed from the tray and remains in the code panel. Sparkline is non-shrinking; verified no overlap at 1280×720.
+- W3: HUD shipment numbers and the round chart legend now both come from `roundChartValues` / `buildRoundChartSeries`; verified HUD 5/4/4 matches legend With rewrites 5 / Unchanged 4 / Normal 4 in the fixture browser check.
+- W4: Rewrites list moved directly under the side-panel heading, newest first, with a 116 px scrollable list showing two entries; browser check shows the list box at y=118 with 53 px entries and internal `overflow-y: auto`.
+- Tests: new `tests/web-w1-w4.test.ts` covers trigger sentences, a player disruption + reopening search log leaving HUD/first rewrite at the first value, tray/CSS layout, shared chart selector at three ticks, and list placement. `npm run check` green (50 files, 428 tests); `npm run build` succeeds.
+- Failed: first W4 CSS pass let the flex list shrink to height 0 in the side panel; fixed with `flex: 0 0 auto` and increased scroll height to 116 px for two entries.

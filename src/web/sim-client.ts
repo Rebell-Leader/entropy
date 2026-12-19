@@ -1,4 +1,4 @@
-import type { Scenario, SimHost, WorldState } from '../contracts';
+import type { Effect, Scenario, SimHost, WorldState } from '../contracts';
 import type { SimHostLog } from '../hosts';
 import { LocalSimHost } from '../hosts/LocalSimHost';
 import { WorkerSimHost } from '../hosts/WorkerSimHost';
@@ -8,13 +8,13 @@ import {
   defaultPolicyController,
   registerClientController,
 } from './controller-registry';
-import { effectsExpired } from './effects';
+import { expiredEffects } from './effects';
 import { describeSettingsChange } from './settings-diff';
 import { createChartTracker, type ChartTracker } from './live-chart';
 import { appendRunLog, resetRunLog } from './run-log';
 import { useUiStore, type SimSpeed } from './store';
 
-export type EffectExpiredListener = (state: WorldState) => void;
+export type EffectExpiredListener = (state: WorldState, expired: Effect[]) => void;
 
 let host: SimHost | null = null;
 const effectExpiredListeners: EffectExpiredListener[] = [];
@@ -82,9 +82,12 @@ export async function startClientSim(options: StartClientSimOptions = {}): Promi
       useUiStore.getState().setChartData(chartTracker.snapshot());
     }
     appendCheckpointIfNeeded(state);
-    if (previousState !== null && effectsExpired(previousState, state)) {
-      const listeners = effectExpiredListeners.slice();
-      for (let i = 0; i < listeners.length; i++) listeners[i]!(state);
+    if (previousState !== null) {
+      const expired = expiredEffects(previousState, state);
+      if (expired.length > 0) {
+        const listeners = effectExpiredListeners.slice();
+        for (let i = 0; i < listeners.length; i++) listeners[i]!(state, expired);
+      }
     }
     const forecast = useUiStore.getState().commitForecast;
     if (

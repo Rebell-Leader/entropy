@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { Candidate, PlayerCommand } from '../contracts';
 import type { SelectedEntity } from './interventions';
 import type { ChartData, ChartForecast, ChartMarker, ChartSample } from './live-chart';
+import type { RewriteTriggerKind } from './rewrite-copy';
 import type { RoundSummary } from './round';
 
 export type RoundStatus = 'idle' | 'preparing' | 'active' | 'ended';
@@ -29,6 +30,8 @@ export interface CommitBanner {
   changes: string | null;
   rewriteNumber?: number;
   secondsAfterMove?: number;
+  triggerKind?: RewriteTriggerKind;
+  crossingName?: string;
   phrases?: string[];
 }
 
@@ -41,6 +44,8 @@ export interface PendingRewrite {
   providerLabel: string;
   committedAt: number;
   secondsAfterMove: number;
+  triggerKind?: RewriteTriggerKind;
+  crossingName?: string;
   tick: number;
 }
 
@@ -49,6 +54,8 @@ export interface RewriteEntry {
   candidateId: string;
   controllerId: string;
   secondsAfterMove: number;
+  triggerKind?: RewriteTriggerKind;
+  crossingName?: string;
   phrases: string[];
   committedAt: number;
   tick: number;
@@ -323,6 +330,8 @@ export const useUiStore = create<UiState>((set, get) => ({
         candidateId: pending.candidateId,
         controllerId: pending.controllerId,
         secondsAfterMove: pending.secondsAfterMove,
+        triggerKind: pending.triggerKind,
+        crossingName: pending.crossingName,
         phrases: phrases.slice(),
         committedAt: pending.committedAt,
         tick,
@@ -343,6 +352,8 @@ export const useUiStore = create<UiState>((set, get) => ({
           changes: phrases.join(' · '),
           rewriteNumber: pending.number,
           secondsAfterMove: pending.secondsAfterMove,
+          triggerKind: pending.triggerKind,
+          crossingName: pending.crossingName,
           phrases: phrases.slice(),
         },
       };

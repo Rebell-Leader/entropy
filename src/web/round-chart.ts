@@ -99,3 +99,24 @@ export function buildRoundChartSeries(
     },
   };
 }
+
+
+export function roundChartValues(
+  records: RunLogRecord[],
+  startTick: number,
+  endTick: number,
+  referenceByWindow: number[],
+  unchangedByWindow: number[] | null,
+  currentTick: number,
+  liveExports: number | null = null,
+): RoundChartSeries['current'] {
+  return buildRoundChartSeries(
+    records,
+    startTick,
+    endTick,
+    referenceByWindow,
+    unchangedByWindow,
+    currentTick,
+    liveExports,
+  ).current;
+}

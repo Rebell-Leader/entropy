@@ -26,6 +26,8 @@ import {
   recordChartCommitForecast,
 } from './sim-client';
 import { runRoundCounterfactual, runRoundReference } from './round';
+import { crossingDisplayName } from './scene-utils';
+import type { SearchTrigger } from './rewrite-copy';
 import { useUiStore } from './store';
 
 export const SEARCH_HORIZON = FORECAST_HORIZON;
@@ -68,15 +70,33 @@ export interface RunClientSearchOptions {
   rolloutHost: RolloutHost;
   provider: Provider;
   signal?: AbortSignal;
+  trigger?: SearchTrigger;
   onLog?: (record: SearchLogRecord) => void;
 }
 
 export async function runClientSearch(options: RunClientSearchOptions): Promise<SearchResult> {
   const { scenario, simHost, rolloutHost, provider, signal } = options;
+  const trigger: SearchTrigger =
+    options.trigger ?? {
+      kind: 'player',
+      at: useUiStore.getState().lastCommandAt ?? performance.now(),
+    };
+  const triggerCrossingName =
+    trigger.kind === 'reopening' && trigger.crossingId !== undefined
+      ? crossingDisplayName(trigger.crossingId)
+      : undefined;
   firstCommitInterventionId = null;
   useUiStore.getState().beginSearch(performance.now(), true);
   clearChartForecasts();
   const live = await simHost.snapshot();
+  appendRunLog({
+    type: 'search.trigger',
+    kind: trigger.kind,
+    at: trigger.at,
+    tick: live.tick,
+    ...(trigger.crossingId !== undefined ? { crossingId: trigger.crossingId } : {}),
+    ...(triggerCrossingName !== undefined ? { crossingName: triggerCrossingName } : {}),
+  });
   const incumbent = resolveClientIncumbent(live.controllerId, scenario);
   const incumbentForecast = await rolloutHost.evaluate({
     snapshot: live,
@@ -107,7 +127,7 @@ export async function runClientSearch(options: RunClientSearchOptions): Promise<
     mutations: SEARCH_MUTATIONS,
     signal,
     onLog: (record) => {
-      handleSearchLog(record);
+      handleSearchLog(record, trigger, triggerCrossingName);
       options.onLog?.(record);
     },
   });
@@ -115,15 +135,20 @@ export async function runClientSearch(options: RunClientSearchOptions): Promise<
   return result;
 }
 
-function handleSearchLog(record: SearchLogRecord): void {
+function handleSearchLog(
+  record: SearchLogRecord,
+  trigger: SearchTrigger,
+  triggerCrossingName: string | undefined,
+): void {
   if (record.type === 'controller.commit') {
     const store = useUiStore.getState();
     const now = performance.now();
-    const acceptedAt = store.lastCommandAt ?? store.roundStartedAt ?? store.searchStartedAt ?? now;
-    const timeToFixSeconds = Math.max(0, (now - acceptedAt) / 1000);
+    const secondsSinceTrigger = Math.max(0, (now - trigger.at) / 1000);
+    const playerTrigger = trigger.kind === 'player';
     let timeToFirstFixSeconds: number | undefined;
     let interventionId: string | undefined;
     if (
+      playerTrigger &&
       store.roundStatus === 'active' &&
       store.roundSearchInterventionId !== null &&
       store.roundSearchInterventionId !== firstCommitInterventionId
@@ -139,12 +164,17 @@ function handleSearchLog(record: SearchLogRecord): void {
     }
     appendRunLog({
       ...(record as unknown as { type: string; [key: string]: unknown }),
-      timeToFixSeconds,
+      triggerKind: trigger.kind,
+      triggerSeconds: secondsSinceTrigger,
+      ...(playerTrigger ? { timeToFixSeconds: secondsSinceTrigger } : {}),
+      ...(triggerCrossingName !== undefined ? { crossingName: triggerCrossingName } : {}),
       ...(timeToFirstFixSeconds !== undefined
         ? { timeToFirstFixSeconds, interventionId }
         : {}),
     });
-    if (store.timeToFixSeconds === null) store.setTimeToFix(timeToFixSeconds);
+    if (playerTrigger && store.timeToFixSeconds === null) {
+      store.setTimeToFix(secondsSinceTrigger);
+    }
     const candidate = store.candidates.find((entry) => entry.id === record.candidateId);
     if (candidate !== undefined) store.setLiveCandidate(candidate);
     store.queueRewrite({
@@ -154,7 +184,9 @@ function handleSearchLog(record: SearchLogRecord): void {
       diagnosis: candidate?.diagnosis ?? null,
       providerLabel: store.providerLabel,
       committedAt: now,
-      secondsAfterMove: timeToFixSeconds,
+      secondsAfterMove: secondsSinceTrigger,
+      triggerKind: trigger.kind,
+      ...(triggerCrossingName !== undefined ? { crossingName: triggerCrossingName } : {}),
       tick: record.tick,
     });
     store.setForecast(record.forecastExports);
@@ -207,7 +239,7 @@ export function providerFooterHint(providerLabel: string): string {
   return `factory runs live · provider: ${providerLabel}`;
 }
 
-export async function triggerClientSearch(): Promise<void> {
+export async function triggerClientSearch(trigger: SearchTrigger): Promise<void> {
   const simHost = getClientHost();
   if (simHost === null) return;
   activeAbort?.abort();
@@ -222,6 +254,7 @@ export async function triggerClientSearch(): Promise<void> {
       rolloutHost: getRolloutHost(),
       provider: new HttpProvider({ baseUrl: '', id: 'http' }),
       signal: abort.signal,
+      trigger,
     });
   } catch (error) {
     if (abort.signal.aborted) return;

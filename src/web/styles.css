@@ -477,8 +477,11 @@ body,
   color: var(--accent-power);
   font-size: 10px;
   line-height: 1.25;
-  max-height: 26px;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 0 0 auto;
+  min-width: 0;
 }
 
 .candidate-sparkline {
@@ -487,6 +490,7 @@ body,
   display: block;
   background: var(--surface-inset);
   border-radius: 3px;
+  flex: 0 0 auto;
 }
 
 .candidate-card:hover {
@@ -1265,8 +1269,18 @@ body,
   display: flex;
   flex-direction: column;
   gap: 4px;
-  border-top: 1px solid var(--border);
-  padding-top: 8px;
+  min-height: 0;
+  flex: 0 0 auto;
+}
+
+.rewrites-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 116px;
+  overflow-y: auto;
+  padding-right: 2px;
+  flex: 0 0 auto;
 }
 
 .rewrite-empty {
@@ -1275,13 +1289,14 @@ body,
 }
 
 .rewrite-entry {
-  font-size: 10px;
-  line-height: 1.35;
+  font-size: 9px;
+  line-height: 1.25;
   color: var(--text);
   background: var(--surface-raised);
   border: 1px solid var(--border);
   border-radius: 4px;
-  padding: 4px 6px;
+  padding: 3px 5px;
+  flex: 0 0 auto;
 }
 
 .candidate-note {

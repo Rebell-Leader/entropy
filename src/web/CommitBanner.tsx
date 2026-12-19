@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { rewriteDeploymentSentence } from './rewrite-copy';
 import { COMMIT_BANNER_MS, useUiStore } from './store';
 
 export function CommitBanner(): React.ReactElement | null {
@@ -22,8 +23,13 @@ export function CommitBanner(): React.ReactElement | null {
     return (
       <div className="commit-banner commit-banner-rewrite" role="status">
         <div className="commit-banner-detail commit-banner-rewrite-text">
-          Rewrite {banner.rewriteNumber} deployed {banner.secondsAfterMove.toFixed(1)} s after
-          your move: {banner.phrases.join(' · ')}
+          {rewriteDeploymentSentence({
+            number: banner.rewriteNumber,
+            secondsAfterMove: banner.secondsAfterMove,
+            triggerKind: banner.triggerKind,
+            crossingName: banner.crossingName,
+            phrases: banner.phrases,
+          })}
         </div>
       </div>
     );

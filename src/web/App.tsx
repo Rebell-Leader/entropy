@@ -36,12 +36,13 @@ import {
 import {
   ROUND_INTERVENTIONS,
   ROUND_TICKS,
-  liveRoundShipments,
   roundInterventionsLeft,
   roundSecondsLeft,
   summarizeRoundFromLog,
   type RoundSummary,
 } from './round';
+import { roundChartValues } from './round-chart';
+import { rewriteDeploymentSentence } from './rewrite-copy';
 import {
   ITEM_ORDER,
   entityDisplayName,
@@ -119,13 +120,18 @@ export function App(): React.ReactElement {
       ? roundSecondsLeft(tick, roundEndTick)
       : 0;
   const roundShipments =
-    roundActive && roundStartTick !== null && roundReferenceByWindow !== null
-      ? liveRoundShipments(
+    roundActive &&
+    roundStartTick !== null &&
+    roundEndTick !== null &&
+    roundReferenceByWindow !== null
+      ? roundChartValues(
           getRunLogRecords(),
           roundStartTick,
+          roundEndTick,
           roundReferenceByWindow,
           roundUnchangedByWindow,
-          tick,
+          Math.min(Math.max(tick, roundStartTick), roundEndTick),
+          state?.exports ?? null,
         )
       : null;
 
@@ -155,9 +161,20 @@ export function App(): React.ReactElement {
 
   useEffect(() => {
     void refreshProviderLabel();
-    const unsubscribe = onEffectExpired(() => {
+    const unsubscribe = onEffectExpired((_state, expired) => {
       useUiStore.getState().setRoundSearchInterventionId(null);
-      void triggerClientSearch();
+      const reopening = expired.find(
+        (effect) => effect.kind === 'close_crossing' && effect.target !== null,
+      );
+      if (reopening !== undefined && reopening.target !== null) {
+        void triggerClientSearch({
+          kind: 'reopening',
+          at: performance.now(),
+          crossingId: reopening.target,
+        });
+      } else {
+        void triggerClientSearch({ kind: 'scheduled', at: performance.now() });
+      }
     });
     return () => {
       unsubscribe();
@@ -287,7 +304,7 @@ export function App(): React.ReactElement {
       useUiStore.getState().setMessage(`accepted · effective tick ${result.effectiveTick}`);
       useUiStore.getState().setForecast(currentPreview.previewExports);
       useUiStore.getState().setPreview(null);
-      void triggerClientSearch();
+      void triggerClientSearch({ kind: 'player', at: acceptedAt });
     } else {
       useUiStore.getState().setMessage(`rejected: ${result.reason}`);
     }
@@ -487,6 +504,26 @@ export function App(): React.ReactElement {
           <div className="first-visit">
             {sidePanelHeading(roundActive, interventionsLeft)}
           </div>
+          <div className="rewrites-list">
+            <div className="panel-title">Rewrites</div>
+            <div className="rewrites-scroll">
+              {rewrites.length === 0 ? (
+                <div className="rewrite-empty">No rewrites yet</div>
+              ) : (
+                rewrites
+                  .slice(-4)
+                  .reverse()
+                  .map((entry) => (
+                    <div
+                      key={`${entry.controllerId}-${entry.number}`}
+                      className="rewrite-entry"
+                    >
+                      {rewriteDeploymentSentence(entry)}
+                    </div>
+                  ))
+              )}
+            </div>
+          </div>
           <div className="panel-title">
             Selected {selectedEntity.kind} ·{' '}
             <strong>{entityDisplayName(selectedEntity.kind, selectedEntity.id)}</strong>
@@ -583,25 +620,6 @@ export function App(): React.ReactElement {
             </div>
           ) : null}
           {message !== null ? <div className="message">{message}</div> : null}
-          <div className="rewrites-list">
-            <div className="panel-title">Rewrites</div>
-            {rewrites.length === 0 ? (
-              <div className="rewrite-empty">No rewrites yet</div>
-            ) : (
-              rewrites
-                .slice(-4)
-                .reverse()
-                .map((entry) => (
-                  <div
-                    key={`${entry.controllerId}-${entry.number}`}
-                    className="rewrite-entry"
-                  >
-                    Rewrite {entry.number} deployed {entry.secondsAfterMove.toFixed(1)} s after
-                    your move: {entry.phrases.join(' · ')}
-                  </div>
-                ))
-            )}
-          </div>
         </aside>
         <div className="canvas-column">
           {view === 'scene' ? <FactoryScene /> : <DebugCanvas />}
@@ -659,8 +677,7 @@ export function App(): React.ReactElement {
           type="button"
           onClick={() => {
             useUiStore.getState().setRoundSearchInterventionId(null);
-            useUiStore.getState().markCommandAccepted(performance.now());
-            void triggerClientSearch();
+            void triggerClientSearch({ kind: 'search_now', at: performance.now() });
           }}
         >
           Search now
