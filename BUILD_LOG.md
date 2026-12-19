@@ -496,3 +496,20 @@
 - Step 4: prompt documents `assign` and adds `server/fixtures/controllers/dispatch_example.js`; variant 3 says "write an assign function as well"; prompt snapshot updated.
 - Step 5: `npm run bench:sim` with example assign: 5.261 ms avg / 5.003 ms best per 1,200 tiny ticks (baseline no assign 1.258 ms avg); below 40 ms, no cache needed.
 - `npm run check` green (47 files, 407 tests).
+
+### WP10 step 6 suite gate (branch wp10-dispatch, 2026-12-19 14:25 CET)
+
+- Ran `npm run exp -- --suite` with the new prompt (dispatch assign). Suite JSON/MD: `experiments/out/2026-12-19T13-25-26-365Z-suite.json` / `.md`.
+- Measured table (model 3 runs each; mutation-only equal wall):
+
+| Disruption | Default | congestion.js | Mutation-only (equal wall) | Model (3 runs) |
+|---|---:|---:|---:|---:|
+| central bridge closed 600 | 45 | 54 | 51 (9.6s) | 54 / 54 / 54 |
+| south bridge closed 600 | 56 | 57 | 59 (8.4s) | 57 / 60 / 59 |
+| both bridges closed 300 | 50 | 53 | 55 (11.4s) | 53 / 52 / 54 |
+| cut_power firm 50% for 1200 | 53 | 53 | 55 (11.2s) | 55 / 55 / 57 |
+| slow_loaded_units factor 3 for 900 | 44 | 46 | 46 (6.7s) | 51 / 51 / 52 |
+| slow_machine refinery factor 3 for 900 | 44 | 44 | 47 (9.4s) | 46 / 46 / 46 |
+
+- Gate check: model median minus mutation-only = +3 (central), 0 (south), -2 (both), 0 (firm power), +5 (slow loaded), -1 (slow refinery). Model arm is ≥2 exports above mutation-only in **2 of 6** disruptions, below the 4-of-6 gate. Branch `wp10-dispatch` left **unmerged**; no README claim made; prompt variant 3 remains only in branch prompt code.
+- WP10 bench: example assign 5.261 ms avg / 5.003 ms best per 1,200 tiny ticks (below 40 ms; no cache needed).
