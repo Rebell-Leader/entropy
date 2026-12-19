@@ -383,3 +383,8 @@ Medians:
 
 - Seen at 1,280 × 720 on localhost: distinct machine shapes, smelter smoke, vehicles with cargo, dashed roads, bridge rails, closed-bridge barrier with countdown, new palette.
 - Open: map occupies about 500 × 290 px of the screen; scene too dark; still reads as a top view; Iron mine label missing; command marker looks like an output collapse; a failed `/api/propose` (502, API server not running during this look) ends the search with no candidates. Sent through `build/STEER.md` items 1–6.
+
+## 2026-12-19 14:10 CET · second look at WP8 (reviewer)
+
+- Accepted with one layout fix (`build/STEER.md` L1): canvas still 44% of the viewport height at 1,280 × 720, idle tray still about 190 px.
+- Seen working in live mode: brighter scene, accent colours, taller buildings, Iron mine label, red command and green commit markers, forecast lines, backup mine switched on by the committed controller, truck queue at the south bridge.

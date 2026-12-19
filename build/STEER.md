@@ -1,15 +1,9 @@
-Look at WP8 (reviewer, 2026-12-19 13:50 CET, branch `wp8-visual`, localhost:5173 at 1,280 × 720). Clear step forward: machine silhouettes, smoke, vehicles with cargo, dashed roads, bridge rails and the closed-bridge barrier all read. Round 2, in priority order. Only `src/web`, `src/search/loop.ts` (item 6) and tests change.
+Second look at WP8 (reviewer, 2026-12-19 14:10 CET, branch `wp8-visual`, live mode). Accepted with one layout fix. Brightness, accents, building height, the Iron mine label, marker colours and the collapsed code column are all in. After a 3-minute closure the controller switched the backup mine on, trucks queued at the south bridge, and both forecast lines were drawn.
 
-1. The factory is too small on the page. At 1,280 × 720 the map is about 500 × 290 px; the lower half of the screen is the chart and an empty tray. Layout: the canvas takes at least 62% of the viewport height. The chart is 90 px. The tray is a 36 px bar ("Candidate futures · idle") while there are no candidates and expands to 170 px when the first card arrives. The code column on the right is collapsed until a card is selected. The map is fitted to the canvas by its larger dimension with a 3% margin.
+L1. Layout, second request. At 1,280 × 720 the canvas is still about 318 px high (44% of the viewport) and the idle tray still takes about 190 px of empty space. Make it exact in CSS:
+- `.app-shell { display: grid; height: 100vh; grid-template-rows: auto minmax(0, 1fr) 90px auto auto; }` (HUD, stage, chart, tray, footer).
+- Tray: while there are no candidates it is one 36 px row with the title and the hint on the same line. With candidates it is 170 px. Nothing else changes its height.
+- The stage row gets all remaining height; the canvas fills the stage; the map is fitted to the canvas by the limiting dimension with a 3% margin.
+- Result to check by arithmetic in the session: at 1,280 × 720 with an idle tray the canvas is at least 450 px high; with cards at least 330 px.
 
-2. Too dark, too little contrast. Machines and vehicles sink into the ground. Ground slabs about #39424d, background #14181d, roads lighter than the ground (#566170) with white dashes. Raise the hemisphere light until machine side faces are clearly lit. Give each machine kind one saturated accent colour on roof or tanks. The slab edge must be visible against the background.
-
-3. It still reads as a top view. Check that the camera pitch is really 50° from horizontal (looking down at 50°, not 50° from vertical). Multiply all machine heights by 1.6 and chimney and headframe heights by 2, so that silhouettes and shadows show.
-
-4. "Iron mine" still has no label (north-west machine, the one with the belt to the Smelter). This is the fourth report. Inspect the rendered label elements: find why this one is missing (off-canvas position, zero size, hidden by the canvas edge, or absent from the display config) and fix the cause. The overlap test must also assert that every label rectangle lies inside the canvas.
-
-5. Chart: the command marker is drawn in the same orange as the output line and runs to zero, so it looks like output collapsed. Command marker red (#ef4444), commit marker green, both thin and full height.
-
-6. A failed model call kills the whole search. With the API unreachable the tray showed "search failed: propose failed: 502" and no candidates at all. In `runSearchLoop`, a provider error or timeout for a generation is logged and the generation continues with mutation candidates only; the page shows the badge "model unavailable" and keeps committing improvements. Test: a provider that always rejects still leads to a committed mutation candidate after a closure.
-
-After this the reviewer looks once more; then WP9 and WP10.
+Then merge `wp8-visual` into `master`, redeploy, and go on to build/WP9-chaos-round.md. WP10 only if it can reach its gate by 18:00.
