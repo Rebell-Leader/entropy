@@ -11,9 +11,17 @@ import { getScenario } from '../scenarios';
 
 const WORKER_URL = new URL('./NodeRolloutHost.worker.ts', import.meta.url);
 const DEFAULT_TIMEOUT_MS = 3000;
+const DEFAULT_STARTUP_TIMEOUT_MS = 20_000;
+
+interface NodeWorkerLike {
+  on(event: string, listener: (...args: any[]) => void): void;
+  terminate(): Promise<void>;
+}
 
 interface NodeRolloutHostOptions {
   timeoutMs?: number;
+  startupTimeoutMs?: number;
+  workerFactory?: () => NodeWorkerLike;
 }
 
 /**
@@ -25,7 +33,14 @@ interface NodeRolloutHostOptions {
 export class NodeRolloutHost implements RolloutHost {
   private scenario: Scenario | null;
   private readonly timeoutMs: number;
-  private active: Worker | null = null;
+  private readonly startupTimeoutMs: number;
+  private readonly workerFactory: (scenario: Scenario, req: {
+    snapshot: WorldState;
+    controller: Controller;
+    horizon: number;
+    commands?: RolloutCommand[];
+  }) => NodeWorkerLike;
+  private active: NodeWorkerLike | null = null;
   private disposed = false;
 
   constructor(scenario: Scenario | string, options: NodeRolloutHostOptions = {}) {
@@ -39,6 +54,24 @@ export class NodeRolloutHost implements RolloutHost {
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.timeoutMs =
       Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : DEFAULT_TIMEOUT_MS;
+    const startupTimeoutMs = options.startupTimeoutMs ?? DEFAULT_STARTUP_TIMEOUT_MS;
+    this.startupTimeoutMs =
+      Number.isFinite(startupTimeoutMs) && startupTimeoutMs > 0
+        ? startupTimeoutMs
+        : DEFAULT_STARTUP_TIMEOUT_MS;
+    this.workerFactory =
+      options.workerFactory ??
+      ((scenario, req) =>
+        new Worker(WORKER_URL, {
+          workerData: {
+            scenario,
+            snapshot: req.snapshot,
+            controller: req.controller,
+            horizon: req.horizon,
+            commands: req.commands,
+          },
+          execArgv: ['--import', 'tsx'],
+        }) as unknown as NodeWorkerLike);
   }
 
   async evaluate(req: {
@@ -54,35 +87,56 @@ export class NodeRolloutHost implements RolloutHost {
       return { ok: false, reason: 'invalid_horizon' };
     }
     const scenario = this.scenario;
-    const worker = new Worker(WORKER_URL, {
-      workerData: {
-        scenario,
-        snapshot: req.snapshot,
-        controller: req.controller,
-        horizon: req.horizon,
-        commands: req.commands,
-      },
-      execArgv: ['--import', 'tsx'],
-    });
+    const worker = this.workerFactory(scenario, req);
     this.active = worker;
 
     return await new Promise<RolloutOutcome>((resolve) => {
       let settled = false;
+      let startupTimer: ReturnType<typeof setTimeout> | null = null;
+      let runTimer: ReturnType<typeof setTimeout> | null = null;
+      const clearTimers = (): void => {
+        if (startupTimer !== null) {
+          clearTimeout(startupTimer);
+          startupTimer = null;
+        }
+        if (runTimer !== null) {
+          clearTimeout(runTimer);
+          runTimer = null;
+        }
+      };
       const finish = (outcome: RolloutOutcome): void => {
         if (settled) return;
         settled = true;
-        clearTimeout(timer);
+        clearTimers();
         if (this.active === worker) this.active = null;
         void worker.terminate().catch(() => undefined);
         resolve(outcome);
       };
 
-      const timer: ReturnType<typeof setTimeout> = setTimeout(
+      startupTimer = setTimeout(
         () => finish({ ok: false, reason: 'timeout' }),
-        this.timeoutMs,
+        this.startupTimeoutMs,
       );
 
-      worker.on('message', (message: RolloutOutcome) => finish(message));
+      worker.on('message', (message: unknown) => {
+        if (
+          message !== null &&
+          typeof message === 'object' &&
+          (message as { type?: unknown }).type === 'started'
+        ) {
+          if (settled || runTimer !== null) return;
+          if (startupTimer !== null) {
+            clearTimeout(startupTimer);
+            startupTimer = null;
+          }
+          runTimer = setTimeout(
+            () => finish({ ok: false, reason: 'timeout' }),
+            this.timeoutMs,
+          );
+          return;
+        }
+        finish(message as RolloutOutcome);
+      });
       worker.on('error', (error: Error) =>
         finish({ ok: false, reason: `worker error: ${error.message}` }),
       );
@@ -98,8 +152,9 @@ export class NodeRolloutHost implements RolloutHost {
     this.disposed = true;
     this.scenario = null;
     if (this.active !== null) {
-      void this.active.terminate().catch(() => undefined);
+      const active = this.active;
       this.active = null;
+      void active.terminate().catch(() => undefined);
     }
   }
 }

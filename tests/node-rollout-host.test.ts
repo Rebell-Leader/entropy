@@ -24,6 +24,40 @@ function codeController(name: string): Controller {
 
 const warm = buildSplitRiverWarmStart(1);
 
+class FakeNodeWorker {
+  terminated = false;
+  private readonly listeners = new Map<string, ((...args: any[]) => void)[]>();
+
+  on(event: string, listener: (...args: any[]) => void): void {
+    const list = this.listeners.get(event) ?? [];
+    list.push(listener);
+    this.listeners.set(event, list);
+  }
+
+  emit(event: string, ...args: unknown[]): void {
+    for (const listener of this.listeners.get(event) ?? []) listener(...args);
+  }
+
+  terminate(): Promise<void> {
+    this.terminated = true;
+    return Promise.resolve();
+  }
+}
+
+function fakeSummary(exports: number) {
+  return {
+    exports,
+    exportsByWindow: [exports],
+    minBatteryPct: 50,
+    stalledUnitTicks: 0,
+    energyPerExport: 1,
+    machines: [],
+    lanes: [],
+    crossings: [],
+    finalHash: '00000000',
+  };
+}
+
 describe('NodeRolloutHost (WP3 step 4, rules X5–X8)', () => {
   it('evaluates default.js through the worker pipeline', async () => {
     const host = new NodeRolloutHost(splitRiverScenario);
@@ -168,6 +202,44 @@ describe('NodeRolloutHost (WP3 step 4, rules X5–X8)', () => {
     }
     host.dispose();
   }, 20_000);
+
+  it('does not count worker start-up against the 3 s running timeout', async () => {
+    const worker = new FakeNodeWorker();
+    let created = 0;
+    const host = new NodeRolloutHost(splitRiverScenario, {
+      workerFactory: () => {
+        created += 1;
+        setTimeout(() => {
+          worker.emit('message', { type: 'started' });
+          setTimeout(
+            () => worker.emit('message', { ok: true, summary: fakeSummary(12), faults: 0 }),
+            0,
+          );
+        }, 4000);
+        return worker;
+      },
+    });
+    const started = performance.now();
+    const outcome = await host.evaluate({
+      snapshot: warm,
+      controller: {
+        kind: 'policy',
+        policy: {
+          v: 1,
+          name: 'default',
+          base: defaultSettings(splitRiverScenario),
+          rules: [],
+        },
+      },
+      horizon: 100,
+    });
+    const elapsed = performance.now() - started;
+    expect(created).toBe(1);
+    expect(outcome.ok).toBe(true);
+    expect(elapsed).toBeGreaterThanOrEqual(3900);
+    expect(worker.terminated).toBe(true);
+    host.dispose();
+  }, 15_000);
 
   it('rejects invalid horizons and evaluation after dispose', async () => {
     const host = new NodeRolloutHost('split-river');

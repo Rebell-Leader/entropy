@@ -16,9 +16,23 @@ interface WorkerRolloutHostOptions {
   workerFactory?: () => WorkerLike;
 }
 
-interface PendingRequest {
+interface RolloutRequest {
+  id: number;
+  scenario: Scenario;
+  snapshot: WorldState;
+  controller: Controller;
+  horizon: number;
+  commands?: RolloutCommand[];
+}
+
+interface QueuedRequest {
+  request: RolloutRequest;
   resolve: (outcome: RolloutOutcome) => void;
+}
+
+interface ActiveRequest extends QueuedRequest {
   timer: ReturnType<typeof setTimeout>;
+  worker: WorkerLike;
 }
 
 export class WorkerRolloutHost implements RolloutHost {
@@ -27,7 +41,8 @@ export class WorkerRolloutHost implements RolloutHost {
   private readonly workerFactory: () => WorkerLike;
   private worker: WorkerLike | null = null;
   private nextId = 1;
-  private readonly pending = new Map<number, PendingRequest>();
+  private readonly queue: QueuedRequest[] = [];
+  private active: ActiveRequest | null = null;
   private disposed = false;
 
   constructor(scenario: Scenario | string, options: WorkerRolloutHostOptions = {}) {
@@ -60,60 +75,91 @@ export class WorkerRolloutHost implements RolloutHost {
     if (!Number.isInteger(req.horizon) || req.horizon <= 0) {
       return { ok: false, reason: 'invalid_horizon' };
     }
-    const worker = this.ensureWorker();
-    const id = this.nextId;
+    const request: RolloutRequest = {
+      id: this.nextId,
+      scenario: this.scenario,
+      snapshot: req.snapshot,
+      controller: req.controller,
+      horizon: req.horizon,
+      commands: req.commands,
+    };
     this.nextId += 1;
     return await new Promise<RolloutOutcome>((resolve) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        this.resetWorker('timeout');
-        resolve({ ok: false, reason: 'timeout' });
-      }, this.timeoutMs);
-      this.pending.set(id, { resolve, timer });
-      worker.postMessage({
-        id,
-        scenario: this.scenario,
-        snapshot: req.snapshot,
-        controller: req.controller,
-        horizon: req.horizon,
-        commands: req.commands,
-      });
+      this.queue.push({ request, resolve });
+      this.pump();
     });
   }
 
   dispose(): void {
     this.disposed = true;
     this.scenario = null;
-    this.resetWorker('disposed');
+    if (this.active !== null) {
+      const active = this.active;
+      this.active = null;
+      clearTimeout(active.timer);
+      active.resolve({ ok: false, reason: 'disposed' });
+    }
+    while (this.queue.length > 0) {
+      const queued = this.queue.shift()!;
+      queued.resolve({ ok: false, reason: 'disposed' });
+    }
+    this.resetWorker();
+  }
+
+  private pump(): void {
+    if (this.disposed || this.active !== null) return;
+    const next = this.queue.shift();
+    if (next === undefined) return;
+    const worker = this.ensureWorker();
+    const timer = setTimeout(() => {
+      if (this.active === null || this.active.request.id !== next.request.id) return;
+      const active = this.active;
+      this.active = null;
+      clearTimeout(active.timer);
+      active.resolve({ ok: false, reason: 'timeout' });
+      if (this.worker === active.worker) this.resetWorker();
+      this.pump();
+    }, this.timeoutMs);
+    this.active = { ...next, timer, worker };
+    worker.postMessage(next.request);
   }
 
   private ensureWorker(): WorkerLike {
     if (this.worker !== null) return this.worker;
     const worker = this.workerFactory();
     worker.addEventListener('message', (event: WorkerMessageEvent) => {
-      const message = event.data as { id: number; outcome: RolloutOutcome };
-      const pending = this.pending.get(message.id);
-      if (pending === undefined) return;
-      clearTimeout(pending.timer);
-      this.pending.delete(message.id);
-      pending.resolve(message.outcome);
+      if (this.worker !== worker) return;
+      const message = event.data as { id?: unknown; outcome?: RolloutOutcome };
+      if (this.active === null || message.id !== this.active.request.id) return;
+      const active = this.active;
+      this.active = null;
+      clearTimeout(active.timer);
+      active.resolve(message.outcome as RolloutOutcome);
+      this.pump();
     });
     worker.addEventListener('error', () => {
-      this.resetWorker('worker_error');
+      if (this.worker !== worker) return;
+      this.failActive('worker_error');
     });
     this.worker = worker;
     return worker;
   }
 
-  private resetWorker(reason: string): void {
-    if (this.worker !== null) {
-      this.worker.terminate();
-      this.worker = null;
+  private failActive(reason: string): void {
+    if (this.active !== null) {
+      const active = this.active;
+      this.active = null;
+      clearTimeout(active.timer);
+      active.resolve({ ok: false, reason });
     }
-    for (const pending of this.pending.values()) {
-      clearTimeout(pending.timer);
-      pending.resolve({ ok: false, reason });
-    }
-    this.pending.clear();
+    this.resetWorker();
+    this.pump();
+  }
+
+  private resetWorker(): void {
+    if (this.worker === null) return;
+    const worker = this.worker;
+    this.worker = null;
+    worker.terminate();
   }
 }

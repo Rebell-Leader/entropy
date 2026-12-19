@@ -23,6 +23,8 @@ if (port === null) {
   throw new Error('NodeRolloutHost.worker requires a parent port');
 }
 
+port.postMessage({ type: 'started' });
+
 try {
   port.postMessage(
     evaluateRolloutCore(

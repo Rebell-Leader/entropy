@@ -510,3 +510,11 @@
 - Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
 - Moved the uncommitted 16:11 CET review entry unchanged from `wp10-dispatch` working tree to `master`; appended "WP10 closed, branch unmerged, gate 2 of 6." Appended the 16:30 CET reviewer entry to `docs/decisions.md`. Added `build/WP11-user-value.md` and `build/steer-log/reviewer-entry-20261219-1630.md`. Left `wp10-dispatch` unmerged.
 - Failed: nothing failed.
+
+## 2026-12-19 16:29 CET · obi · WP11 task 1 rollout watchdog running time only
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- `WorkerRolloutHost`: requests now queue in the host; one request is posted at a time with the 3 s timer starting when posted. A timeout answers only that request with `timeout`, terminates the worker, starts a new one and continues the queue; worker errors also fail only the active request.
+- `NodeRolloutHost`: worker posts `{ type: 'started' }` before compiling; the 3 s running timer starts on that message and a separate 20,000 ms startup limit covers worker start-up.
+- Tests: WorkerRolloutHost batch of `hangs.js`, `congestion.js` and default policy returns timeout for the first and real summaries for the other two; NodeRolloutHost fake worker with 4,000 ms start-up completes under the default 3 s running limit. Existing "continues with mutation candidates when the provider always rejects" passed 5 of 5 runs with two busy-loop processes beside it. `npm run check` green (46 files, 407 tests).
+- Failed: first WorkerRolloutHost batch test used the branch's `CompiledController` compile shape; master's `evaluateRolloutCore` compile callback returns `Decide`, fixed the test.

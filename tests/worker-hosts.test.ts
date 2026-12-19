@@ -1,7 +1,15 @@
 /// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest';
-import type { Controller, Envelope, RolloutOutcome, Scenario, WorldState } from '../src/contracts';
+import type {
+  Controller,
+  Envelope,
+  RolloutCommand,
+  RolloutOutcome,
+  Scenario,
+  WorldState,
+} from '../src/contracts';
 import { WorkerRolloutHost, WorkerSimHost } from '../src/hosts';
+import { evaluateRolloutCore } from '../src/hosts/rollout-core';
 import type { WorkerLike, WorkerMessageEvent } from '../src/hosts/worker-like';
 import { splitRiverScenario } from '../src/scenarios/split-river';
 import { createWorld, defaultSettings, fork, policyController, tick } from '../src/sim';
@@ -14,6 +22,8 @@ const fixtureSources = import.meta.glob('../server/fixtures/controllers/*.js', {
 }) as Record<string, string>;
 const hangsSource = fixtureSources['../server/fixtures/controllers/hangs.js'];
 if (hangsSource === undefined) throw new Error('missing hangs.js');
+const congestionSource = fixtureSources['../server/fixtures/controllers/congestion.js'];
+if (congestionSource === undefined) throw new Error('missing congestion.js');
 
 const PHYSICS = { aetherite: null };
 
@@ -193,6 +203,71 @@ describe('WorkerRolloutHost (WP5 step 4, X7)', () => {
     expect(second.ok).toBe(true);
     expect(created).toBe(2);
     host.dispose();
+  }, 20_000);
+
+  it('queues evaluations and keeps the rest of the batch after one times out', async () => {
+    const workers: FakeWorker[] = [];
+    let maxConcurrent = 0;
+    let concurrent = 0;
+    const host = new WorkerRolloutHost(splitRiverScenario, {
+      timeoutMs: 100,
+      workerFactory: () => {
+        const worker = new FakeWorker();
+        workers.push(worker);
+        worker.onPost = (message) => {
+          const request = message as {
+            id: number;
+            scenario: Scenario;
+            snapshot: WorldState;
+            controller: Controller;
+            horizon: number;
+            commands?: RolloutCommand[];
+          };
+          if (
+            request.controller.kind === 'code' &&
+            request.controller.code.includes('for (;;)')
+          ) {
+            return;
+          }
+          concurrent += 1;
+          maxConcurrent = Math.max(maxConcurrent, concurrent);
+          setTimeout(() => {
+            const outcome = evaluateRolloutCore(
+              request.scenario,
+              request.snapshot,
+              request.controller,
+              request.horizon,
+              () => () => ({}),
+              request.commands,
+            );
+            concurrent -= 1;
+            worker.emitMessage({ id: request.id, outcome });
+          }, 5);
+        };
+        return worker;
+      },
+    });
+    const snapshot = createWorld(splitRiverScenario, 1);
+    const defaultController: Controller = {
+      kind: 'policy',
+      policy: { v: 1, name: 'default', base: defaultSettings(splitRiverScenario), rules: [] },
+    };
+    const results = await Promise.all([
+      host.evaluate({ snapshot, controller: { kind: 'code', code: hangsSource }, horizon: 100 }),
+      host.evaluate({ snapshot, controller: { kind: 'code', code: congestionSource }, horizon: 100 }),
+      host.evaluate({ snapshot, controller: defaultController, horizon: 100 }),
+    ]);
+    expect(results[0]).toEqual({ ok: false, reason: 'timeout' });
+    expect(results[1].ok).toBe(true);
+    expect(results[2].ok).toBe(true);
+    if (results[1].ok) expect(results[1].summary.finalHash).toMatch(/^[0-9a-f]{8}$/);
+    if (results[2].ok) expect(results[2].summary.finalHash).toMatch(/^[0-9a-f]{8}$/);
+    expect(maxConcurrent).toBe(1);
+    expect(workers).toHaveLength(2);
+    expect(workers[0]!.terminated).toBe(true);
+    expect(workers[1]!.terminated).toBe(false);
+    host.dispose();
+    expect(workers[1]!.terminated).toBe(true);
   }, 20_000);
 });
 
