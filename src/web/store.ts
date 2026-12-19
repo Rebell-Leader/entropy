@@ -7,9 +7,12 @@ import type { RoundSummary } from './round';
 export type RoundStatus = 'idle' | 'preparing' | 'active' | 'ended';
 
 export interface RoundIntervention {
+  id: string;
   tick: number;
+  effectiveTick: number;
   label: string;
   command: PlayerCommand;
+  startedAt: number;
 }
 
 export type SimSpeed = 0 | 1 | 2 | 4;
@@ -87,6 +90,7 @@ interface UiState {
   roundInterventions: RoundIntervention[];
   roundSummary: RoundSummary | null;
   roundStartedAt: number | null;
+  roundSearchInterventionId: string | null;
   setTick: (tick: number) => void;
   setSpeed: (speed: SimSpeed) => void;
   setProviderLabel: (label: string) => void;
@@ -126,6 +130,7 @@ interface UiState {
     startedAt: number;
   }) => void;
   recordRoundIntervention: (intervention: RoundIntervention) => void;
+  setRoundSearchInterventionId: (id: string | null) => void;
   finishRound: (summary: RoundSummary) => void;
   reset: () => void;
 }
@@ -169,6 +174,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   roundInterventions: [],
   roundSummary: null,
   roundStartedAt: null,
+  roundSearchInterventionId: null,
   setTick: (tick) => set({ tick }),
   setSpeed: (speed) => set({ speed }),
   setProviderLabel: (providerLabel) => set({ providerLabel }),
@@ -265,6 +271,7 @@ export const useUiStore = create<UiState>((set, get) => ({
       roundInterventions: [],
       roundSummary: null,
       roundStartedAt: null,
+      roundSearchInterventionId: null,
     }),
   activateRound: ({ startTick, endTick, referenceByWindow, startedAt }) =>
     set({
@@ -275,15 +282,19 @@ export const useUiStore = create<UiState>((set, get) => ({
       roundInterventions: [],
       roundSummary: null,
       roundStartedAt: startedAt,
+      roundSearchInterventionId: null,
     }),
   recordRoundIntervention: (intervention) =>
     set((state) => ({
       roundInterventions: [...state.roundInterventions, intervention],
     })),
+  setRoundSearchInterventionId: (roundSearchInterventionId) =>
+    set({ roundSearchInterventionId }),
   finishRound: (roundSummary) =>
     set({
       roundStatus: 'ended',
       roundSummary,
+      roundSearchInterventionId: null,
     }),
   reset: () =>
     set({
@@ -322,5 +333,6 @@ export const useUiStore = create<UiState>((set, get) => ({
       roundInterventions: [],
       roundSummary: null,
       roundStartedAt: null,
+      roundSearchInterventionId: null,
     }),
 }));

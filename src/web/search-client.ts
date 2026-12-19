@@ -1,4 +1,12 @@
-import type { Provider, RolloutHost, Scenario, Settings, SimHost, WorldState } from '../contracts';
+import type {
+  Provider,
+  RolloutCommand,
+  RolloutHost,
+  Scenario,
+  Settings,
+  SimHost,
+  WorldState,
+} from '../contracts';
 import { HttpProvider } from '../hosts/HttpProvider';
 import { LocalRolloutHost } from '../hosts/LocalRolloutHost';
 import { WorkerRolloutHost } from '../hosts/WorkerRolloutHost';
@@ -19,7 +27,7 @@ import {
   recordChartCommit,
   recordChartCommitForecast,
 } from './sim-client';
-import { runRoundReference } from './round';
+import { runRoundCounterfactual, runRoundReference } from './round';
 import { settingsChangeSummary } from './settings-diff';
 import { useUiStore } from './store';
 
@@ -30,6 +38,7 @@ export const SEARCH_MUTATIONS = 8;
 
 let activeAbort: AbortController | null = null;
 let rolloutHost: WorkerRolloutHost | LocalRolloutHost | null = null;
+let firstCommitInterventionId: string | null = null;
 
 function getRolloutHost(): WorkerRolloutHost | LocalRolloutHost {
   if (rolloutHost !== null) return rolloutHost;
@@ -48,6 +57,14 @@ export async function evaluateClientReference(
   return runRoundReference(getRolloutHost(), scenario, seed);
 }
 
+export async function evaluateClientCounterfactual(
+  scenario: Scenario,
+  commands: RolloutCommand[],
+  seed = 1,
+): Promise<number[]> {
+  return runRoundCounterfactual(getRolloutHost(), scenario, commands, seed);
+}
+
 export interface RunClientSearchOptions {
   scenario: Scenario;
   simHost: SimHost;
@@ -59,6 +76,7 @@ export interface RunClientSearchOptions {
 
 export async function runClientSearch(options: RunClientSearchOptions): Promise<SearchResult> {
   const { scenario, simHost, rolloutHost, provider, signal } = options;
+  firstCommitInterventionId = null;
   useUiStore.getState().beginSearch(performance.now(), true);
   clearChartForecasts();
   const live = await simHost.snapshot();
@@ -156,9 +174,28 @@ function handleSearchLog(record: SearchLogRecord): void {
     const now = performance.now();
     const acceptedAt = store.lastCommandAt ?? store.roundStartedAt ?? store.searchStartedAt ?? now;
     const timeToFixSeconds = Math.max(0, (now - acceptedAt) / 1000);
+    let timeToFirstFixSeconds: number | undefined;
+    let interventionId: string | undefined;
+    if (
+      store.roundStatus === 'active' &&
+      store.roundSearchInterventionId !== null &&
+      store.roundSearchInterventionId !== firstCommitInterventionId
+    ) {
+      const intervention = store.roundInterventions.find(
+        (entry) => entry.id === store.roundSearchInterventionId,
+      );
+      if (intervention !== undefined) {
+        timeToFirstFixSeconds = Math.max(0, (now - intervention.startedAt) / 1000);
+        interventionId = intervention.id;
+        firstCommitInterventionId = intervention.id;
+      }
+    }
     appendRunLog({
       ...(record as unknown as { type: string; [key: string]: unknown }),
       timeToFixSeconds,
+      ...(timeToFirstFixSeconds !== undefined
+        ? { timeToFirstFixSeconds, interventionId }
+        : {}),
     });
     if (store.timeToFixSeconds === null) store.setTimeToFix(timeToFixSeconds);
     const candidate = store.candidates.find((entry) => entry.id === record.candidateId);

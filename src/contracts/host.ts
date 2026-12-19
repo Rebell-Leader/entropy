@@ -1,5 +1,5 @@
 import type { Controller } from './controller';
-import type { Envelope, CommandResult } from './commands';
+import type { Envelope, CommandResult, PlayerCommand } from './commands';
 import type { WorldState } from './world';
 import type { RolloutSummary } from './search';
 
@@ -13,11 +13,17 @@ export interface SimHost {
   dispose(): void;
 }
 
+export interface RolloutCommand {
+  tick: number;
+  cmd: PlayerCommand;
+}
+
 export interface RolloutHost {
   evaluate(req: {
     snapshot: WorldState;
     controller: Controller;
     horizon: number;
+    commands?: RolloutCommand[];
   }): Promise<RolloutOutcome>;
   dispose(): void;
 }

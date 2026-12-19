@@ -477,3 +477,12 @@
 - Tests: `tests/round.test.ts` covers same-seed reference, checkpoint windows, fixture-log summary/card model, live resilience, HUD helpers, speed lock and store round transitions. `npm run check` green (46 files, 395 tests); `npm run build` succeeds.
 - Browser check (fixture mode at 1280×720): Chaos round shows 3 interventions left / 177s / output 100.0%, locks speed controls, confirms a preset to 2 interventions left and runs search/cards.
 - Failed: first card render test used `renderToStaticMarkup` with zustand and returned empty; replaced with pure `roundCardModel` assertion against the fixture-log recomputation.
+
+## 2026-12-19 14:19 CET · obi · WP9 T1–T3 corrections
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- T1: replaced `resilience` with total-ratio `min(1, sum(actual)/sum(reference))` and sliding 600-tick stretch ratio; updated hand-checked tests (26 → 60.5%/28.6%, 33 → 76.7%/50.0%, 43 → 100.0%/92.9%), live HUD formula, fixture log expectations.
+- T2: added optional `commands: { tick, cmd }[]` to `RolloutHost.evaluate` and `runRollout` (applied at effective ticks via `applyCommand` at `tick - 1`, unchanged when omitted), threaded through Local/Node/Worker hosts and rollout-core; added `runRoundCounterfactual` / `evaluateClientCounterfactual`. Round end runs the counterfactual in the rollout worker and adds two-line headline plus "Without rewrites" tile with M and its worst stretch; writes `withoutRewritesPercent` and `withoutRewritesWorstStretchPercent` into `round.end`. Measured counterfactual for Close Central bridge · 3 min at effective tick 2630: **26 exports of 43, 60.5% / worst 28.6%**, matching reviewer measurement; matches live LocalSimHost window-by-window.
+- T3: commits now log `timeToFirstFixSeconds` + `interventionId` only for the first commit of the search triggered by each round intervention; summary reports `fixed k of n` and median time to first fix; end-card tile label is "Median time to first fix" and shows the fixed count. Fixture log updated (3 commits, fixed 2 of 3, median 3.3s).
+- Tests: `tests/resilience.test.ts`, `tests/round.test.ts` updated/added (including NodeRolloutHost counterfactual pass-through). `npm run check` green (46 files, 399 tests).
+- Failed: first rounding test expected old per-window behavior; fixed to test total-ratio rounding/capping.

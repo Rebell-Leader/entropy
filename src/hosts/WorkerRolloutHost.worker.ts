@@ -1,4 +1,10 @@
-import type { Controller, RolloutOutcome, Scenario, WorldState } from '../contracts';
+import type {
+  Controller,
+  RolloutCommand,
+  RolloutOutcome,
+  Scenario,
+  WorldState,
+} from '../contracts';
 import { compileController } from './compile';
 import { evaluateRolloutCore } from './rollout-core';
 
@@ -13,6 +19,7 @@ interface Request {
   snapshot: WorldState;
   controller: Controller;
   horizon: number;
+  commands?: RolloutCommand[];
 }
 
 const scope = globalThis as unknown as WorkerScope;
@@ -27,6 +34,7 @@ scope.onmessage = (event) => {
       request.controller,
       request.horizon,
       compileController,
+      request.commands,
     );
   } catch (error) {
     outcome = {

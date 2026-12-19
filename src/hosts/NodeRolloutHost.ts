@@ -1,6 +1,7 @@
 import { Worker } from 'node:worker_threads';
 import type {
   Controller,
+  RolloutCommand,
   RolloutHost,
   RolloutOutcome,
   Scenario,
@@ -44,6 +45,7 @@ export class NodeRolloutHost implements RolloutHost {
     snapshot: WorldState;
     controller: Controller;
     horizon: number;
+    commands?: RolloutCommand[];
   }): Promise<RolloutOutcome> {
     if (this.disposed || this.scenario === null) {
       return { ok: false, reason: 'disposed' };
@@ -58,6 +60,7 @@ export class NodeRolloutHost implements RolloutHost {
         snapshot: req.snapshot,
         controller: req.controller,
         horizon: req.horizon,
+        commands: req.commands,
       },
       execArgv: ['--import', 'tsx'],
     });

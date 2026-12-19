@@ -1,10 +1,11 @@
 import type {
   Decide,
+  RolloutCommand,
   RolloutSummary,
   Scenario,
   WorldState,
 } from '../contracts';
-import { fork, hash, tick } from '../sim';
+import { applyCommand, fork, hash, tick } from '../sim';
 
 const PHYSICS = { aetherite: null };
 
@@ -24,6 +25,7 @@ export function runRollout(
   snapshot: WorldState,
   decide: Decide,
   horizon: number,
+  commands?: RolloutCommand[],
 ): RolloutRun {
   const state = fork(snapshot);
   const startTick = state.tick;
@@ -31,8 +33,26 @@ export function runRollout(
   const startExports = state.exports;
   const startFaults = state.controllerFaults;
   resetStatsForRollout(scenario, state);
+  const orderedCommands =
+    commands === undefined
+      ? []
+      : commands.slice().sort((a, b) => a.tick - b.tick);
+  let commandIndex = 0;
 
   for (let t = 0; t < horizon; t++) {
+    const nextTick = state.tick + 1;
+    while (
+      commandIndex < orderedCommands.length &&
+      orderedCommands[commandIndex]!.tick === nextTick
+    ) {
+      const command = orderedCommands[commandIndex]!;
+      applyCommand(scenario, state, {
+        id: `rollout-command-${commandIndex}`,
+        expectedRevision: null,
+        cmd: command.cmd,
+      });
+      commandIndex += 1;
+    }
     tick(scenario, state, PHYSICS, decide);
   }
 
@@ -51,8 +71,9 @@ export function rollout(
   snapshot: WorldState,
   decide: Decide,
   horizon: number,
+  commands?: RolloutCommand[],
 ): RolloutSummary {
-  return runRollout(scenario, snapshot, decide, horizon).summary;
+  return runRollout(scenario, snapshot, decide, horizon, commands).summary;
 }
 
 function resetStatsForRollout(scenario: Scenario, state: WorldState): void {

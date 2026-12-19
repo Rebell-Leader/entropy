@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PlayerCommand } from '../contracts';
+import { resilience } from '../search';
 import { CandidateTray } from './CandidateTray';
 import { CodeView } from './CodeView';
 import { CommitBanner } from './CommitBanner';
@@ -19,6 +20,7 @@ import {
 } from './interventions';
 import {
   disposeSearchClient,
+  evaluateClientCounterfactual,
   evaluateClientReference,
   providerFooterHint,
   refreshProviderLabel,
@@ -37,6 +39,7 @@ import {
   roundInterventionsLeft,
   roundSecondsLeft,
   summarizeRoundFromLog,
+  type RoundSummary,
 } from './round';
 import {
   ITEM_ORDER,
@@ -64,6 +67,7 @@ export function App(): React.ReactElement {
   const [commandBusy, setCommandBusy] = useState(false);
   const [commandClarify, setCommandClarify] = useState<string | null>(null);
   const [commandOptions, setCommandOptions] = useState<PlayerCommand[]>([]);
+  const finishingRoundRef = useRef(false);
   const tick = useUiStore((state) => state.tick);
   const speed = useUiStore((state) => state.speed);
   const providerLabel = useUiStore((state) => state.providerLabel);
@@ -140,17 +144,15 @@ export function App(): React.ReactElement {
   useEffect(() => {
     if (roundStatus !== 'active' || roundEndTick === null) return;
     if (tick < roundEndTick) return;
-    const summary = summarizeRoundFromLog(getRunLogRecords());
-    if (summary === null) return;
-    appendRunLog({ type: 'round.end', tick: roundEndTick, ...summary });
-    disposeSearchClient();
-    useUiStore.getState().finishRound(summary);
-    setClientSpeed(0);
+    if (finishingRoundRef.current) return;
+    finishingRoundRef.current = true;
+    void finishRoundNow();
   }, [tick, roundStatus, roundEndTick]);
 
   useEffect(() => {
     void refreshProviderLabel();
     const unsubscribe = onEffectExpired(() => {
+      useUiStore.getState().setRoundSearchInterventionId(null);
       void triggerClientSearch();
     });
     return () => {
@@ -232,21 +234,31 @@ export function App(): React.ReactElement {
     const result = await host.command(envelope);
     appendRunLog({ type: 'command', tick: current.tick, envelope, result });
     if (result.ok) {
-      useUiStore.getState().markCommandAccepted(performance.now());
+      const acceptedAt = performance.now();
+      useUiStore.getState().markCommandAccepted(acceptedAt);
       const activeRound = useUiStore.getState().roundStatus === 'active';
       if (activeRound) {
         const label = describeCommand(currentPreview.command);
+        const interventionId = `round-intervention-${commandSequence}`;
         useUiStore.getState().recordRoundIntervention({
+          id: interventionId,
           tick: current.tick,
+          effectiveTick: result.effectiveTick,
           label,
           command: currentPreview.command,
+          startedAt: acceptedAt,
         });
+        useUiStore.getState().setRoundSearchInterventionId(interventionId);
         appendRunLog({
           type: 'round.intervention',
+          id: interventionId,
           tick: current.tick,
+          effectiveTick: result.effectiveTick,
           label,
           command: currentPreview.command,
         });
+      } else {
+        useUiStore.getState().setRoundSearchInterventionId(null);
       }
       recordChartCommand(current.tick);
       useUiStore.getState().setMessage(`accepted · effective tick ${result.effectiveTick}`);
@@ -263,7 +275,54 @@ export function App(): React.ReactElement {
     useUiStore.getState().setMessage(null);
   }
 
+  async function finishRoundNow(): Promise<void> {
+    const endTick = useUiStore.getState().roundEndTick;
+    if (endTick === null) {
+      finishingRoundRef.current = false;
+      return;
+    }
+    getClientHost()?.setSpeed(0);
+    disposeSearchClient();
+    const baseSummary = summarizeRoundFromLog(getRunLogRecords());
+    if (baseSummary === null) {
+      finishingRoundRef.current = false;
+      return;
+    }
+    const referenceByWindow = useUiStore.getState().roundReferenceByWindow ?? [];
+    const interventions = useUiStore.getState().roundInterventions;
+    const commands = interventions.map((entry) => ({
+      tick: entry.effectiveTick,
+      cmd: entry.command,
+    }));
+    let withoutRewritesPercent: number | null = null;
+    let withoutRewritesWorstStretchPercent: number | null = null;
+    try {
+      const windows = await evaluateClientCounterfactual(
+        getClientScenario(),
+        commands,
+        1,
+      );
+      const score = resilience(windows, referenceByWindow);
+      withoutRewritesPercent = score.percent;
+      withoutRewritesWorstStretchPercent = score.worstStretchPercent;
+    } catch {
+      withoutRewritesPercent = null;
+      withoutRewritesWorstStretchPercent = null;
+    }
+    disposeSearchClient();
+    const summary: RoundSummary = {
+      ...baseSummary,
+      withoutRewritesPercent,
+      withoutRewritesWorstStretchPercent,
+    };
+    appendRunLog({ type: 'round.end', tick: endTick, ...summary });
+    useUiStore.getState().finishRound(summary);
+    setClientSpeed(0);
+    finishingRoundRef.current = false;
+  }
+
   async function handleReset(): Promise<void> {
+    finishingRoundRef.current = false;
     disposeSearchClient();
     await resetClientSim();
     useUiStore.getState().setMessage(null);
@@ -271,6 +330,7 @@ export function App(): React.ReactElement {
 
   async function handleStartRound(): Promise<void> {
     if (useUiStore.getState().roundStatus === 'preparing') return;
+    finishingRoundRef.current = false;
     disposeSearchClient();
     useUiStore.getState().setSpeed(0);
     await resetClientSim();
@@ -519,6 +579,7 @@ export function App(): React.ReactElement {
         <button
           type="button"
           onClick={() => {
+            useUiStore.getState().setRoundSearchInterventionId(null);
             useUiStore.getState().markCommandAccepted(performance.now());
             void triggerClientSearch();
           }}

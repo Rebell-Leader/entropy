@@ -1,5 +1,6 @@
 import type {
   Controller,
+  RolloutCommand,
   RolloutHost,
   RolloutOutcome,
   Scenario,
@@ -51,6 +52,7 @@ export class WorkerRolloutHost implements RolloutHost {
     snapshot: WorldState;
     controller: Controller;
     horizon: number;
+    commands?: RolloutCommand[];
   }): Promise<RolloutOutcome> {
     if (this.disposed || this.scenario === null) {
       return { ok: false, reason: 'disposed' };
@@ -74,6 +76,7 @@ export class WorkerRolloutHost implements RolloutHost {
         snapshot: req.snapshot,
         controller: req.controller,
         horizon: req.horizon,
+        commands: req.commands,
       });
     });
   }

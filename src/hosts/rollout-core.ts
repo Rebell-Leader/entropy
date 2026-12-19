@@ -1,6 +1,7 @@
 import type {
   Controller,
   Decide,
+  RolloutCommand,
   RolloutOutcome,
   Scenario,
   WorldState,
@@ -15,6 +16,7 @@ export function evaluateRolloutCore(
   controller: Controller,
   horizon: number,
   compile: (source: string) => Decide,
+  commands?: RolloutCommand[],
 ): RolloutOutcome {
   const parsed = ControllerSchema.safeParse(controller);
   if (!parsed.success) return { ok: false, reason: 'invalid_controller' };
@@ -37,8 +39,8 @@ export function evaluateRolloutCore(
     return { ok: false, reason: `smoke test: ${smokeError}` };
   }
 
-  const first = runRollout(scenario, snapshot, decide, horizon);
-  const second = runRollout(scenario, snapshot, decide, horizon);
+  const first = runRollout(scenario, snapshot, decide, horizon, commands);
+  const second = runRollout(scenario, snapshot, decide, horizon, commands);
   if (first.summary.finalHash !== second.summary.finalHash) {
     return {
       ok: false,

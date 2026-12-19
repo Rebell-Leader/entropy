@@ -1,5 +1,6 @@
 import type {
   Controller,
+  RolloutCommand,
   RolloutHost,
   RolloutOutcome,
   Scenario,
@@ -32,6 +33,7 @@ export class LocalRolloutHost implements RolloutHost {
     snapshot: WorldState;
     controller: Controller;
     horizon: number;
+    commands?: RolloutCommand[];
   }): Promise<RolloutOutcome> {
     if (this.scenario === null) return { ok: false, reason: 'disposed' };
     if (!Number.isInteger(req.horizon) || req.horizon <= 0) {
@@ -44,7 +46,13 @@ export class LocalRolloutHost implements RolloutHost {
     }
 
     const decide = policyController(parsed.data.policy);
-    const run = runRollout(this.scenario, req.snapshot, decide, req.horizon);
+    const run = runRollout(
+      this.scenario,
+      req.snapshot,
+      decide,
+      req.horizon,
+      req.commands,
+    );
     return { ok: true, summary: run.summary, faults: run.faults };
   }
 

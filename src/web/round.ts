@@ -1,4 +1,9 @@
-import type { PlayerCommand, RolloutHost, Scenario } from '../contracts';
+import type {
+  PlayerCommand,
+  RolloutCommand,
+  RolloutHost,
+  Scenario,
+} from '../contracts';
 import { resilience, type ResilienceResult } from '../search';
 import { buildSplitRiverWarmStart } from '../scenarios/split-river';
 import { defaultPolicyController } from './controller-registry';
@@ -11,8 +16,12 @@ export const ROUND_WINDOW_TICKS = 100;
 export interface RoundSummary {
   percent: number;
   worstStretchPercent: number;
+  withoutRewritesPercent: number | null;
+  withoutRewritesWorstStretchPercent: number | null;
   commits: number;
-  medianTimeToFixSeconds: number | null;
+  fixedInterventions: number;
+  interventionCount: number;
+  medianTimeToFirstFixSeconds: number | null;
   interventions: string[];
 }
 
@@ -25,6 +34,22 @@ export async function runRoundReference(
     snapshot: buildSplitRiverWarmStart(seed),
     controller: defaultPolicyController(scenario),
     horizon: ROUND_TICKS,
+  });
+  if (!outcome.ok) throw new Error(outcome.reason);
+  return outcome.summary.exportsByWindow.slice(0, ROUND_TICKS / ROUND_WINDOW_TICKS);
+}
+
+export async function runRoundCounterfactual(
+  rolloutHost: RolloutHost,
+  scenario: Scenario,
+  commands: RolloutCommand[],
+  seed = 1,
+): Promise<number[]> {
+  const outcome = await rolloutHost.evaluate({
+    snapshot: buildSplitRiverWarmStart(seed),
+    controller: defaultPolicyController(scenario),
+    horizon: ROUND_TICKS,
+    commands,
   });
   if (!outcome.ok) throw new Error(outcome.reason);
   return outcome.summary.exportsByWindow.slice(0, ROUND_TICKS / ROUND_WINDOW_TICKS);
@@ -44,23 +69,39 @@ export function formatRoundHeadline(summary: RoundSummary): string {
 
 export interface RoundCardModel {
   headline: string;
+  withoutRewritesHeadline: string;
   percent: string;
   worstStretch: string;
+  withoutRewrites: string;
+  withoutRewritesWorstStretch: string;
   commits: string;
-  medianTimeToFix: string;
+  medianTimeToFirstFix: string;
+  fixedLabel: string;
   interventions: string[];
 }
 
 export function roundCardModel(summary: RoundSummary): RoundCardModel {
+  const withoutRewrites =
+    summary.withoutRewritesPercent === null
+      ? '—'
+      : `${summary.withoutRewritesPercent.toFixed(1)}%`;
+  const withoutRewritesWorst =
+    summary.withoutRewritesWorstStretchPercent === null
+      ? '—'
+      : `${summary.withoutRewritesWorstStretchPercent.toFixed(1)}%`;
   return {
     headline: formatRoundHeadline(summary),
+    withoutRewritesHeadline: `Without the controller rewrites: ${withoutRewrites}.`,
     percent: `${summary.percent.toFixed(1)}%`,
     worstStretch: `${summary.worstStretchPercent.toFixed(1)}%`,
+    withoutRewrites,
+    withoutRewritesWorstStretch: withoutRewritesWorst,
     commits: String(summary.commits),
-    medianTimeToFix:
-      summary.medianTimeToFixSeconds === null
+    medianTimeToFirstFix:
+      summary.medianTimeToFirstFixSeconds === null
         ? '—'
-        : `${summary.medianTimeToFixSeconds.toFixed(1)}s`,
+        : `${summary.medianTimeToFirstFixSeconds.toFixed(1)}s`,
+    fixedLabel: `fixed ${summary.fixedInterventions} of ${summary.interventionCount}`,
     interventions: summary.interventions.slice(),
   };
 }
@@ -155,31 +196,60 @@ export function summarizeRoundFromLog(records: RunLogRecord[]): RoundSummary | n
   const actual = actualByWindowFromCheckpoints(records, startTick, endTick);
   const score = resilience(actual, referenceByWindow);
   let commits = 0;
-  const fixTimes: number[] = [];
+  const firstFixByIntervention = new Map<string, number>();
   const interventions: string[] = [];
+  const interventionIds = new Set<string>();
+  let withoutRewritesPercent: number | null = null;
+  let withoutRewritesWorstStretchPercent: number | null = null;
   for (let i = roundStartIndex + 1; i < records.length; i++) {
     const record = records[i]!;
-    if (record.type === 'round.end') break;
+    if (record.type === 'round.end') {
+      if (typeof record.withoutRewritesPercent === 'number') {
+        withoutRewritesPercent = record.withoutRewritesPercent;
+      }
+      if (typeof record.withoutRewritesWorstStretchPercent === 'number') {
+        withoutRewritesWorstStretchPercent = record.withoutRewritesWorstStretchPercent;
+      }
+      break;
+    }
     if (record.type === 'controller.commit') {
       commits += 1;
-      if (typeof record.timeToFixSeconds === 'number' && Number.isFinite(record.timeToFixSeconds)) {
-        fixTimes.push(record.timeToFixSeconds);
+      if (
+        typeof record.timeToFirstFixSeconds === 'number' &&
+        Number.isFinite(record.timeToFirstFixSeconds) &&
+        typeof record.interventionId === 'string'
+      ) {
+        if (!firstFixByIntervention.has(record.interventionId)) {
+          firstFixByIntervention.set(record.interventionId, record.timeToFirstFixSeconds);
+        }
       }
     } else if (record.type === 'round.intervention') {
+      if (typeof record.id === 'string') interventionIds.add(record.id);
       if (typeof record.label === 'string') interventions.push(record.label);
     }
   }
+  const fixedTimes: number[] = [];
+  for (const [id, seconds] of firstFixByIntervention) {
+    if (interventionIds.has(id)) fixedTimes.push(seconds);
+  }
+  const interventionCount = Math.min(interventions.length, ROUND_INTERVENTIONS);
   return {
     percent: score.percent,
     worstStretchPercent: score.worstStretchPercent,
+    withoutRewritesPercent,
+    withoutRewritesWorstStretchPercent,
     commits,
-    medianTimeToFixSeconds: medianOneDecimal(fixTimes),
+    fixedInterventions: fixedTimes.length,
+    interventionCount,
+    medianTimeToFirstFixSeconds: medianOneDecimal(fixedTimes),
     interventions: interventions.slice(0, ROUND_INTERVENTIONS),
   };
 }
 
 export interface RoundInterventionRecord {
+  id: string;
   tick: number;
+  effectiveTick: number;
   label: string;
   command: PlayerCommand;
 }

@@ -44,7 +44,7 @@ export type {
   Provider,
 } from './search';
 
-export type { SimHost, RolloutHost, RolloutOutcome } from './host';
+export type { SimHost, RolloutHost, RolloutOutcome, RolloutCommand } from './host';
 
 export {
   SettingsSchema,

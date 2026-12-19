@@ -15,6 +15,7 @@ export function RoundCard({
     <section className="round-card" role="dialog" aria-label="Chaos round result">
       <div className="round-card-eyebrow">Chaos round</div>
       <h2 className="round-card-headline">{model.headline}</h2>
+      <p className="round-card-without">{model.withoutRewritesHeadline}</p>
       <div className="round-card-stats">
         <div>
           <span>Resilience</span>
@@ -29,8 +30,14 @@ export function RoundCard({
           <strong>{model.commits}</strong>
         </div>
         <div>
-          <span>Median time to fix</span>
-          <strong>{model.medianTimeToFix}</strong>
+          <span>Median time to first fix</span>
+          <strong>{model.medianTimeToFirstFix}</strong>
+          <em>{model.fixedLabel}</em>
+        </div>
+        <div className="round-card-tile-wide">
+          <span>Without rewrites</span>
+          <strong>{model.withoutRewrites}</strong>
+          <em>worst 600 ticks {model.withoutRewritesWorstStretch}</em>
         </div>
       </div>
       <div className="round-card-interventions">

@@ -1,53 +1,63 @@
 import { describe, expect, it } from 'vitest';
 import { resilience } from '../src/search';
 
-describe('chaos-round resilience scoring (WP9 step 1)', () => {
-  it('averages capped per-window ratios and skips/counts zero-reference windows', () => {
-    const result = resilience(
-      [50, 120, 0, 40, 80, 100],
-      [100, 100, 0, 80, 100, 100],
-    );
-    expect(result.percent).toBe(76);
-    expect(result.worstStretchPercent).toBe(76);
-    expect(result.scoredWindows).toBe(5);
-    expect(result.skippedWindows).toBe(1);
-  });
+const reference = [4, 2, 2, 2, 4, 2, 1, 3, 2, 2, 3, 2, 2, 2, 2, 3, 3, 2];
 
-  it('finds the worst 600-tick stretch across a 1,800-tick round', () => {
-    const reference = Array.from({ length: 18 }, () => 100);
-    const actual = [
-      100, 100, 100, 100, 100, 100,
-      0, 0, 0, 0, 0, 0,
-      50, 50, 50, 50, 50, 50,
-    ];
+describe('chaos-round resilience scoring (WP9 step 1, revised T1)', () => {
+  it('uses total ratio and matches the hand-checked 26-export case', () => {
+    const actual = [4, 2, 2, 3, 2, 1, 2, 0, 1, 2, 1, 2, 0, 1, 1, 1, 0, 1];
+    expect(actual.reduce((a, b) => a + b, 0)).toBe(26);
     const result = resilience(actual, reference);
-    expect(result.percent).toBe(50);
-    expect(result.worstStretchPercent).toBe(0);
+    expect(result.percent).toBe(60.5);
+    expect(result.worstStretchPercent).toBe(28.6);
     expect(result.scoredWindows).toBe(18);
     expect(result.skippedWindows).toBe(0);
   });
 
-  it('handles all-zero references and rounds to one decimal', () => {
-    expect(resilience([10, 20, 30], [0, 0, -5])).toEqual({
-      percent: 0,
-      worstStretchPercent: 0,
-      scoredWindows: 0,
-      skippedWindows: 3,
-    });
-    const rounded = resilience([200, 50, 1], [100, 100, 3]);
-    expect(rounded.percent).toBe(61.1);
-    expect(rounded.worstStretchPercent).toBe(61.1);
-    expect(rounded.scoredWindows).toBe(3);
-    expect(rounded.skippedWindows).toBe(0);
+  it('matches the hand-checked 33-export and 43-export cases', () => {
+    const thirtyThree = resilience(
+      [4, 2, 2, 3, 3, 0, 2, 2, 3, 2, 1, 1, 1, 2, 1, 1, 1, 2],
+      reference,
+    );
+    expect(thirtyThree.percent).toBe(76.7);
+    expect(thirtyThree.worstStretchPercent).toBe(50);
+    const full = resilience(
+      [4, 2, 2, 3, 2, 3, 2, 2, 2, 3, 2, 3, 2, 2, 2, 3, 3, 1],
+      reference,
+    );
+    expect(full.percent).toBe(100);
+    expect(full.worstStretchPercent).toBe(92.9);
   });
 
-  it('uses available windows for a short stretch and treats missing actuals as zero', () => {
-    const short = resilience([50, 100], [100, 100]);
-    expect(short.percent).toBe(75);
-    expect(short.worstStretchPercent).toBe(75);
-    const missing = resilience([50], [100, 100]);
-    expect(missing.percent).toBe(25);
-    expect(missing.worstStretchPercent).toBe(25);
-    expect(missing.scoredWindows).toBe(2);
+  it('skips zero-reference windows and zero-reference stretches', () => {
+    const result = resilience(
+      [4, 2, 0, 2, 4, 2, 1, 3],
+      [4, 2, 0, 2, 4, 2, 1, 3],
+    );
+    expect(result.percent).toBe(100);
+    expect(result.scoredWindows).toBe(7);
+    expect(result.skippedWindows).toBe(1);
+    const allZero = resilience([10, 20], [0, 0]);
+    expect(allZero.percent).toBe(0);
+    expect(allZero.worstStretchPercent).toBe(0);
+    expect(allZero.scoredWindows).toBe(0);
+    expect(allZero.skippedWindows).toBe(2);
+  });
+
+  it('rounds to one decimal and caps at 100%', () => {
+    const rounded = resilience(
+      [1, 1, 1, 1, 1, 1],
+      [3, 3, 3, 3, 3, 3],
+    );
+    expect(rounded.percent).toBe(33.3);
+    expect(rounded.worstStretchPercent).toBe(33.3);
+    expect(rounded.scoredWindows).toBe(6);
+    expect(rounded.skippedWindows).toBe(0);
+    const capped = resilience(
+      [200, 50, 10, 10, 10, 10],
+      [100, 100, 10, 10, 10, 10],
+    );
+    expect(capped.percent).toBe(100);
+    expect(capped.worstStretchPercent).toBe(100);
   });
 });
