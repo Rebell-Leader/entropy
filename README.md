@@ -16,7 +16,7 @@ Cause a failure, see which link was critical, read the control code that was wri
 
 - Time to first rewrite: across the two `master` suite runs, the median time to first rewrite over the six disruptions ranged from 1.95 s to 8.15 s (second run, 19 Dec 2026: 1.95–4.52 s).
 - Recorded chaos rounds (`N` normal, `U` unchanged factory, `A` with rewrites): 43 / 25 / 31 (16:11 review), 43 / 18 / 26 (14:34 round), 43 / 20 / 24 (14:52 round).
-- Limits: one scenario (Split River Works); the model + mutations arm is not shown to beat mutation-only search on final output; desktop browser with WebGL; the hosted demo has a daily token budget; generated code can only return settings.
+- Limits: one scenario (Split River Works); the model arm is not shown to beat mutation search on final output; desktop browser with WebGL; the hosted demo has a daily token budget; generated code can only return settings.
 - Reproduce the evaluation: `npm install`, copy `.env.example` to `.env` and set `FIREWORKS_API_KEY`, then run `PROVIDER_DEFAULT=live npm run exp -- --suite` (the suite forces live mode; `MODEL_RUNTIME=auto`, `REASONING_EFFORT=none` and `DAILY_TOKEN_BUDGET` are optional environment variables). One run takes about 4–5 minutes on this machine (six disruptions, three model runs each, plus equal-wall mutation runs) and writes `experiments/out/<timestamp>-suite.json` and `.md`; published copies are in `docs/results/`.
 
 ## Run
@@ -94,7 +94,7 @@ Generality suite (`npm run exp -- --suite`, six disruptions, three model runs ea
 
 The table above is the first `master` run (18 Dec 2026); the chart uses the second `master` run (19 Dec 2026). Both `master` suite outputs and the unmerged WP10 experiment are published in `docs/results/`.
 
-The model + mutations arm is the full loop (3 model calls and up to 8 mutations per generation); mutation-only is the same loop without model calls at equal wall time. Mutation-only search matched or beat the model arm in 4 of 6 disruptions at equal wall time. Mutation-only search and the model arm beat the default controller in every disruption; the hand-written controller ties it in two. The model arm's first commit landed in about 2–8 seconds with a readable diagnosis. The data supports parity on final output, not that the model is better than search.
+The model arm is the full loop (3 model calls and up to 8 mutations per generation); mutation-only is the same loop without model calls at equal wall time. Mutation-only search matched or beat the model arm in 4 of 6 disruptions at equal wall time. Mutation-only search and the model arm beat the default controller in every disruption; the hand-written controller ties it in two. The model arm's first commit landed in about 2–8 seconds with a readable diagnosis. The data supports parity on final output, not that the model is better than search.
 
 Live proposal numbers (closure snapshot, horizon 2,400):
 

@@ -562,3 +562,9 @@
 - Generated `docs/results/suite.svg` from the second master run (default, congestion.js, mutation-only, model + mutations median with three run dots), embedded it in the README; added disclosure line and `docs/usability-test.md` protocol with an empty table (not linked from README).
 - `npm run check` green (49 files, 423 tests).
 - Failed: nothing failed.
+
+## 2026-12-19 16:40 CET · obi · WP11 task 6 wording follow-up
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Tightened README task-6 wording to the exact model-arm limit and full-loop sentence; `npm run check` green (49 files, 423 tests).
+- Failed: nothing failed.

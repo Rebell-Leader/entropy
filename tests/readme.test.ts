@@ -44,7 +44,7 @@ describe('README disclosure and measured results (steer 2026-12-18 P7/P8)', () =
     );
     expect(readme).toContain('Model + mutations (3 runs)');
     expect(readme).toContain('docs/results/suite.svg');
-    expect(readme).toContain('The model + mutations arm is the full loop');
+    expect(readme).toContain('The model arm is the full loop');
     expect(readme).toContain('20/20 proposals valid');
     expect(readme).toContain('19/20 proposals valid (95.0%)');
     expect(readme).toContain('median latency 1214 ms');
