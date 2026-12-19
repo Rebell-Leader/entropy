@@ -48,7 +48,7 @@ let commandSequence = 0;
 
 export function App(): React.ReactElement {
   const [view, setView] = useState<'scene' | 'debug'>('scene');
-  const [codeOpen, setCodeOpen] = useState(true);
+  const [codeOpen, setCodeOpen] = useState(false);
   const [commandText, setCommandText] = useState('');
   const [commandBusy, setCommandBusy] = useState(false);
   const [commandClarify, setCommandClarify] = useState<string | null>(null);
@@ -57,6 +57,8 @@ export function App(): React.ReactElement {
   const speed = useUiStore((state) => state.speed);
   const providerLabel = useUiStore((state) => state.providerLabel);
   const lowDetail = useUiStore((state) => state.lowDetail);
+  const modelUnavailable = useUiStore((state) => state.modelUnavailable);
+  const selectedCandidateId = useUiStore((state) => state.selectedCandidateId);
   const selectedEntity = useUiStore((state) => state.selectedEntity);
   const forecast = useUiStore((state) => state.forecast);
   const preview = useUiStore((state) => state.preview);
@@ -94,6 +96,10 @@ export function App(): React.ReactElement {
       cancelled = true;
     };
   }, [scenario]);
+
+  useEffect(() => {
+    setCodeOpen(selectedCandidateId !== null);
+  }, [selectedCandidateId]);
 
   useEffect(() => {
     void refreshProviderLabel();
@@ -253,6 +259,7 @@ export function App(): React.ReactElement {
         <div className="metric">
           policy <strong>{state?.settings.routing ?? 'shortest'}</strong>
         </div>
+        {modelUnavailable ? <div className="badge badge-model">model unavailable</div> : null}
         <div className="badge">{providerLabel}</div>
       </header>
       <main className={`stage ${codeOpen ? '' : 'code-collapsed'}`}>

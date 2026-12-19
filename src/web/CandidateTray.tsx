@@ -81,11 +81,14 @@ export function CandidateTray(): React.ReactElement {
         ? '…'
         : 'unavailable';
 
+  const collapsed = visibleCandidates.length === 0;
+
   return (
-    <section className="candidate-tray">
+    <section className={`candidate-tray ${collapsed ? 'collapsed' : ''}`}>
       <div className="tray-header">
         <strong>Candidate futures</strong>
         <span className={`search-status search-${searchStatus}`}>
+          {collapsed ? '· ' : ''}
           {searchStatus}
           {searchMessage === null ? '' : ` · ${searchMessage}`}
         </span>

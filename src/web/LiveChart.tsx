@@ -142,8 +142,8 @@ export function LiveChart(): React.ReactElement {
             y1="0"
             x2={xFor(marker.tick)}
             y2={HEIGHT}
-            stroke={marker.kind === 'command' ? '#f97316' : '#22c55e'}
-            strokeWidth="1.5"
+            stroke={marker.kind === 'command' ? '#ef4444' : '#22c55e'}
+            strokeWidth="1"
             vectorEffect="non-scaling-stroke"
           />
         ))}

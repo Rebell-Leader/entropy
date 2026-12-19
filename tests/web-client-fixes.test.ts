@@ -371,6 +371,15 @@ describe('web client fixes (steer 2026-12-18 A)', () => {
     useUiStore.getState().setLowDetail(false);
   });
 
+  it('sets and clears the model-unavailable badge state', () => {
+    useUiStore.getState().reset();
+    expect(useUiStore.getState().modelUnavailable).toBe(false);
+    useUiStore.getState().setModelUnavailable(true);
+    expect(useUiStore.getState().modelUnavailable).toBe(true);
+    useUiStore.getState().beginSearch(1000, true);
+    expect(useUiStore.getState().modelUnavailable).toBe(false);
+  });
+
   it('formats generation, seconds since command and sparkline points', () => {
     expect(candidateTimingLabel(candidate({ generation: 3 }), 1.234)).toBe('gen 3 · +1.2s');
     expect(candidateTimingLabel(candidate({ generation: 0, origin: 'incumbent' }), null)).toBe(

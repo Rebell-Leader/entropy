@@ -146,6 +146,7 @@ function handleSearchLog(record: SearchLogRecord): void {
   if (
     record.type === 'search.generation' ||
     record.type === 'candidate' ||
+    record.type === 'provider.error' ||
     record.type === 'reference.evaluated' ||
     record.type === 'controller.register' ||
     record.type === 'controller.commit' ||
@@ -155,6 +156,8 @@ function handleSearchLog(record: SearchLogRecord): void {
   }
   if (record.type === 'candidate') {
     useUiStore.getState().upsertCandidate(record.candidate);
+  } else if (record.type === 'provider.error') {
+    useUiStore.getState().setModelUnavailable(true);
   } else if (record.type === 'reference.evaluated') {
     useUiStore.getState().setHeuristicReference(record.exports);
   } else if (record.type === 'controller.register') {

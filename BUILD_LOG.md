@@ -438,3 +438,15 @@
 - Frame time logged in `docs/decisions.md`: headless Chromium/SwiftShader 1920×1080 (no GPU), high detail avg 31.4 ms / 32.0 fps, low detail avg 21.6 ms / 46.4 fps over 5 s with fixture searches triggered every 800 ms; laptop-GPU 60 fps not verifiable here.
 - Branch: `wp8-visual`; production deployment left on the last reviewed commit.
 - Failed: nothing failed in checks; software renderer below 60 fps was recorded rather than hidden.
+
+## 2026-12-19 13:52 CET · obi · WP8 round 2 (STEER items 1–6, branch wp8-visual)
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Built 1: layout — live chart 90 px; candidate tray 36 px collapsed when empty and 170 px with cards; right code column starts collapsed and opens only when a candidate is selected; scene margin 3%; verified at 1280×720 canvas 1006×488 (67.8% viewport height) and 1920×1080 canvas 1604×867.
+- Built 2: contrast — canvas background #14181d, bank slabs #39424d/#37414b, roads #566170 with white dashes, brighter hemisphere light (1.5 day), per-kind saturated machine accents (`machineAccentColor`) on wheel/headframe, smelter roof/cap, refinery tanks, mill saw-tooth roof, assembly strips, dock booth roof.
+- Built 3: camera pitch test kept at 50° from horizontal; machine height scale 1.6, chimney/headframe scale 2 (with smoke/gear/wheel compensation).
+- Built 4: replaced drei `Html` labels with a projected DOM `SceneOverlay` (machine, closed-bridge labels, export bursts); root cause found via Playwright: the first `Html` nested React root was empty, so Iron mine's outer div existed but had no child; now all 8 machine labels render inside the canvas and the rectangle test checks canvas bounds at 1280×720 and 680×340.
+- Built 5: chart command marker red #ef4444, commit marker green #22c55e, 1 px full-height.
+- Built 6: `runSearchLoop` uses `Promise.allSettled` for provider calls, logs `provider.error` and continues with mutations (fallback default policy parent if incumbent is code); `search-client` sets `modelUnavailable`, App shows "model unavailable" badge. Test: always-rejecting provider still commits a mutation candidate after a closure.
+- Verified: `npm run check` green (44 files, 384 tests); `npm run build` succeeds; Playwright at 1280×720 confirmed 8 machine labels (Iron mine present), bridge label, red command / green commit markers, tray/chart heights, provider-failure badge.
+- Failed: first provider-failure test committed `g1-heuristic` because default mode still offered heuristic candidate; set `heuristicMode: 'reference'` to match web search and assert mutation commit. Typecheck fixed defaultPolicyController return narrowing.

@@ -2,7 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { MachineDef, MachineKind } from '../contracts';
-import { dockDropState, itemColor } from './scene-utils';
+import {
+  MACHINE_HEIGHT_SCALE,
+  TALL_PART_HEIGHT_SCALE,
+  dockDropState,
+  itemColor,
+  machineAccentColor,
+} from './scene-utils';
+
+const TALL_PART_SCALE = TALL_PART_HEIGHT_SCALE / MACHINE_HEIGHT_SCALE;
 
 export interface MachineVisualProps {
   def: MachineDef;
@@ -69,9 +77,13 @@ function ChimneySmoke({ running }: { running: boolean }): React.ReactElement {
     for (let i = 0; i < SMOKE_COUNT; i++) {
       const life = (elapsed.current * 0.55 + i / SMOKE_COUNT) % 1;
       const drift = Math.sin(life * Math.PI * 2 + i) * 0.12 + life * 0.25;
-      const scale = (0.1 + life * 0.3) * (1 - life * 0.35);
-      dummy.position.set(0.48 + drift, 3.14 + life * 1.5, -0.32 + Math.cos(i) * 0.05);
-      dummy.scale.setScalar(Math.max(0.02, scale));
+      const scale = Math.max(0.02, (0.1 + life * 0.3) * (1 - life * 0.35));
+      dummy.position.set(
+        0.48 + drift,
+        3.14 * TALL_PART_SCALE + life * 1.5,
+        -0.32 + Math.cos(i) * 0.05,
+      );
+      dummy.scale.set(scale, scale / MACHINE_HEIGHT_SCALE, scale);
       dummy.rotation.set(0, 0, 0);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
@@ -112,26 +124,28 @@ function MillGear({
   });
   return (
     <group position={[0.45, 0.62, 0.78]}>
-      <group ref={gearRef}>
-        <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
-          <cylinderGeometry args={[0.24, 0.24, 0.09, 12]} />
-          <meshStandardMaterial color={color} metalness={0.5} roughness={0.4} />
-        </mesh>
-        <mesh position={[0, 0, 0.01]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.08, 0.08, 0.11, 8]} />
-          <meshStandardMaterial color={hubColor} metalness={0.4} roughness={0.5} />
-        </mesh>
-        {GEAR_TEETH.map((angle, index) => (
-          <mesh
-            key={`tooth-${index}`}
-            position={[Math.cos(angle) * 0.29, Math.sin(angle) * 0.29, 0]}
-            rotation={[0, 0, angle]}
-            castShadow
-          >
-            <boxGeometry args={[0.12, 0.08, 0.08]} />
+      <group scale={[1, 1 / MACHINE_HEIGHT_SCALE, 1]}>
+        <group ref={gearRef}>
+          <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <cylinderGeometry args={[0.24, 0.24, 0.09, 12]} />
             <meshStandardMaterial color={color} metalness={0.5} roughness={0.4} />
           </mesh>
-        ))}
+          <mesh position={[0, 0, 0.01]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.08, 0.08, 0.11, 8]} />
+            <meshStandardMaterial color={hubColor} metalness={0.4} roughness={0.5} />
+          </mesh>
+          {GEAR_TEETH.map((angle, index) => (
+            <mesh
+              key={`tooth-${index}`}
+              position={[Math.cos(angle) * 0.29, Math.sin(angle) * 0.29, 0]}
+              rotation={[0, 0, angle]}
+              castShadow
+            >
+              <boxGeometry args={[0.12, 0.08, 0.08]} />
+              <meshStandardMaterial color={color} metalness={0.5} roughness={0.4} />
+            </mesh>
+          ))}
+        </group>
       </group>
     </group>
   );
@@ -258,7 +272,7 @@ function MineVisual(
   const ore = def.outputs[0]?.item ?? 'iron_ore';
   const rockColor = toneColor('#3a3028', muted, dark);
   const frameColor = toneColor('#8a7a63', muted, dark);
-  const wheelColor = toneColor('#cbd5e1', muted, dark);
+  const accentColor = toneColor(machineAccentColor('mine'), muted, dark);
   const oreColor = dark ? '#1b2430' : muted ? '#6b7280' : itemColor(ore);
   const posts: [number, number][] = [
     [-0.38, -0.38],
@@ -278,35 +292,41 @@ function MineVisual(
         <coneGeometry args={[0.95, 0.72, 10]} />
         <meshStandardMaterial color={rockColor} roughness={0.95} />
       </mesh>
-      {posts.map(([x, z], index) => (
-        <mesh key={index} position={[x, 1.15, z]} castShadow>
-          <boxGeometry args={[0.09, 1.55, 0.09]} />
-          <meshStandardMaterial color={frameColor} roughness={0.8} />
+      <group scale={[1, TALL_PART_SCALE, 1]}>
+        {posts.map(([x, z], index) => (
+          <mesh key={index} position={[x, 1.15, z]} castShadow>
+            <boxGeometry args={[0.09, 1.55, 0.09]} />
+            <meshStandardMaterial color={frameColor} roughness={0.8} />
+          </mesh>
+        ))}
+        <mesh position={[0, 1.92, 0]} castShadow>
+          <boxGeometry args={[0.9, 0.08, 0.12]} />
+          <meshStandardMaterial color={accentColor} roughness={0.55} />
         </mesh>
-      ))}
-      <mesh position={[0, 1.92, 0]} castShadow>
-        <boxGeometry args={[0.9, 0.08, 0.12]} />
-        <meshStandardMaterial color={frameColor} roughness={0.8} />
-      </mesh>
-      <mesh position={[0, 1.92, 0]} rotation={[0, Math.PI / 2, 0]} castShadow>
-        <boxGeometry args={[0.9, 0.08, 0.12]} />
-        <meshStandardMaterial color={frameColor} roughness={0.8} />
-      </mesh>
-      <mesh position={[0, 2.08, 0]} castShadow>
-        <torusGeometry args={[0.36, 0.075, 8, 18]} />
-        <meshStandardMaterial color={wheelColor} roughness={0.5} metalness={0.45} />
-      </mesh>
-      <mesh position={[0, 2.08, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-        <cylinderGeometry args={[0.08, 0.08, 0.2, 10]} />
-        <meshStandardMaterial color={frameColor} roughness={0.7} metalness={0.2} />
-      </mesh>
+        <mesh position={[0, 1.92, 0]} rotation={[0, Math.PI / 2, 0]} castShadow>
+          <boxGeometry args={[0.9, 0.08, 0.12]} />
+          <meshStandardMaterial color={accentColor} roughness={0.55} />
+        </mesh>
+        <group position={[0, 2.08, 0]}>
+          <group scale={[1, 1 / TALL_PART_HEIGHT_SCALE, 1]}>
+            <mesh castShadow>
+              <torusGeometry args={[0.36, 0.075, 8, 18]} />
+              <meshStandardMaterial color={accentColor} roughness={0.45} metalness={0.35} />
+            </mesh>
+            <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
+              <cylinderGeometry args={[0.08, 0.08, 0.2, 10]} />
+              <meshStandardMaterial color={frameColor} roughness={0.7} metalness={0.2} />
+            </mesh>
+          </group>
+        </group>
+        <MachineWindow position={[0, 1.28, 0.42]} size={[0.34, 0.26, 0.05]} isDay={isDay} dark={dark} />
+      </group>
       {orePile.map(([x, y, z, radius], index) => (
         <mesh key={`ore-${index}`} position={[x, y, z]} castShadow>
           <dodecahedronGeometry args={[radius, 0]} />
           <meshStandardMaterial color={oreColor} roughness={0.85} />
         </mesh>
       ))}
-      <MachineWindow position={[0, 1.28, 0.42]} size={[0.34, 0.26, 0.05]} isDay={isDay} dark={dark} />
     </group>
   );
 }
@@ -322,6 +342,7 @@ function SmelterVisual({
   const running = status === 'running';
   const bodyColor = toneColor('#5c3b32', muted, dark);
   const chimneyColor = toneColor('#433b39', muted, dark);
+  const accentColor = toneColor(machineAccentColor('smelter'), muted, dark);
   const glowColor = dark ? '#111827' : muted ? '#64748b' : '#fb923c';
   return (
     <group>
@@ -329,18 +350,24 @@ function SmelterVisual({
         <boxGeometry args={[1.75, 1.1, 1.5]} />
         <meshStandardMaterial color={bodyColor} roughness={0.85} />
       </mesh>
+      <mesh position={[0, 1.12, 0]} castShadow>
+        <boxGeometry args={[1.8, 0.14, 1.55]} />
+        <meshStandardMaterial color={accentColor} roughness={0.55} />
+      </mesh>
       <mesh position={[-0.52, 1.17, 0]} castShadow>
         <boxGeometry args={[0.58, 0.16, 1.1]} />
         <meshStandardMaterial color={toneColor('#4a302a', muted, dark)} roughness={0.9} />
       </mesh>
-      <mesh position={[0.48, 1.95, -0.32]} castShadow>
-        <cylinderGeometry args={[0.25, 0.31, 2.3, 12]} />
-        <meshStandardMaterial color={chimneyColor} roughness={0.9} />
-      </mesh>
-      <mesh position={[0.48, 3.12, -0.32]} castShadow>
-        <cylinderGeometry args={[0.33, 0.33, 0.12, 12]} />
-        <meshStandardMaterial color={toneColor('#55443f', muted, dark)} roughness={0.85} />
-      </mesh>
+      <group scale={[1, TALL_PART_SCALE, 1]}>
+        <mesh position={[0.48, 1.95, -0.32]} castShadow>
+          <cylinderGeometry args={[0.25, 0.31, 2.3, 12]} />
+          <meshStandardMaterial color={chimneyColor} roughness={0.9} />
+        </mesh>
+        <mesh position={[0.48, 3.12, -0.32]} castShadow>
+          <cylinderGeometry args={[0.33, 0.33, 0.12, 12]} />
+          <meshStandardMaterial color={accentColor} roughness={0.55} />
+        </mesh>
+      </group>
       <mesh position={[-0.18, 0.58, 0.76]}>
         <boxGeometry args={[0.8, 0.48, 0.04]} />
         <meshStandardMaterial
@@ -372,7 +399,7 @@ function RefineryVisual({
     <group>
       <RefineryTanks
         running={running && !dark}
-        tankColor={toneColor('#3f6f7a', muted, dark)}
+        tankColor={toneColor(machineAccentColor('refinery'), muted, dark)}
         pipeColor={toneColor('#8d9aac', muted, dark)}
       />
       <MachineWindow position={[0, 1.02, 0.37]} size={[0.24, 0.24, 0.05]} isDay={isDay} dark={dark} />
@@ -389,7 +416,7 @@ function MillVisual({
   const dark = status === 'unpowered';
   const running = status === 'running';
   const shedColor = toneColor('#4c5664', muted, dark);
-  const roofColor = toneColor('#343d49', muted, dark);
+  const roofColor = toneColor(machineAccentColor('mill'), muted, dark);
   return (
     <group>
       <mesh position={[0, 0.55, 0]} castShadow receiveShadow>
@@ -429,7 +456,8 @@ function AssemblyVisual({
   const hallColor = toneColor('#414d63', muted, dark);
   const roofColor = toneColor('#333d4f', muted, dark);
   const metalColor = toneColor('#cbd5e1', muted, dark);
-  const stripColor = dark ? '#1b2430' : muted ? '#64748b' : '#fb923c';
+  const accentColor = toneColor(machineAccentColor('assembly'), muted, dark);
+  const stripColor = dark ? '#1b2430' : muted ? '#64748b' : accentColor;
   return (
     <group>
       <mesh position={[0, 0.72, 0]} castShadow receiveShadow>
@@ -445,7 +473,7 @@ function AssemblyVisual({
           <boxGeometry args={[1.75, 0.04, 0.14]} />
           <meshStandardMaterial
             color={stripColor}
-            emissive={dark || muted ? '#000000' : '#f97316'}
+            emissive={dark || muted ? '#000000' : accentColor}
             emissiveIntensity={dark || muted ? 0 : isDay ? 1.5 : 2.3}
           />
         </mesh>
@@ -481,6 +509,7 @@ function DockVisual({
   const muted = !enabled;
   const dark = status === 'unpowered';
   const platformColor = toneColor('#3f5f63', muted, dark);
+  const accentColor = toneColor(machineAccentColor('dock'), muted, dark);
   const containers: { x: number; y: number; z: number; color: number }[] = [
     { x: -0.58, y: 0.42, z: -0.42, color: 0 },
     { x: 0.12, y: 0.42, z: -0.42, color: 1 },
@@ -541,6 +570,10 @@ function DockVisual({
           roughness={0.8}
           metalness={0.1}
         />
+      </mesh>
+      <mesh position={[0.72, 0.72, -0.48]} castShadow>
+        <boxGeometry args={[0.5, 0.08, 0.5]} />
+        <meshStandardMaterial color={accentColor} roughness={0.5} />
       </mesh>
       <MachineWindow position={[0.72, 0.5, -0.25]} size={[0.26, 0.22, 0.04]} isDay={isDay} dark={dark} />
       {drops.map((drop) => (

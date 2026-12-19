@@ -5,7 +5,7 @@ const styles = readFileSync(new URL('../src/web/styles.css', import.meta.url), '
 
 describe('page palette and responsive layout (WP8 step 7)', () => {
   it('uses one graphite, orange-flow, cyan-power palette with status-only green/red', () => {
-    expect(styles).toContain('--bg: #0b0e12');
+    expect(styles).toContain('--bg: #14181d');
     expect(styles).toContain('--accent-flow: #f97316');
     expect(styles).toContain('--accent-power: #22d3ee');
     expect(styles).toContain('--status-good: #22c55e');

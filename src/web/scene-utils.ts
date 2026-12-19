@@ -52,8 +52,10 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 export const SCENE_PITCH_DEGREES = 50;
-export const SCENE_MARGIN = 0.05;
+export const SCENE_MARGIN = 0.03;
 export const SCENE_CAMERA_DISTANCE = 45;
+export const MACHINE_HEIGHT_SCALE = 1.6;
+export const TALL_PART_HEIGHT_SCALE = 2;
 export const SCENE_LIGHT_POSITION: [number, number, number] = [2, 32, 42];
 export const SCENE_LIGHT_TARGET: [number, number, number] = [16, 0, 12];
 export const SCENE_SHADOW_MAP_SIZE = 1024;
@@ -205,6 +207,19 @@ export function machineKindColor(kind: string): string {
   return MACHINE_KIND_COLORS[kind] ?? '#64748b';
 }
 
+const MACHINE_ACCENT_COLORS: Record<string, string> = {
+  mine: '#f59e0b',
+  smelter: '#f97316',
+  refinery: '#06b6d4',
+  mill: '#eab308',
+  assembly: '#8b5cf6',
+  dock: '#0ea5e9',
+};
+
+export function machineAccentColor(kind: string): string {
+  return MACHINE_ACCENT_COLORS[kind] ?? '#f97316';
+}
+
 export function machineDisplayName(id: string): string {
   return MACHINE_NAMES[id] ?? id;
 }
@@ -300,14 +315,14 @@ export function sceneCameraZoom(
   return Math.max(0.001, Math.min(fitWidth, fitHeight));
 }
 
-export function projectWorldToCanvas(
+export function projectWorldToCanvasAtZoom(
   x: number,
   y: number,
   z: number,
   canvasWidth: number,
   canvasHeight: number,
+  zoom: number,
 ): { x: number; y: number } {
-  const zoom = sceneCameraZoom(canvasWidth, canvasHeight);
   const pitch = (SCENE_PITCH_DEGREES * Math.PI) / 180;
   const sin = Math.sin(pitch);
   const cos = Math.cos(pitch);
@@ -317,6 +332,23 @@ export function projectWorldToCanvas(
     x: canvasWidth / 2 + right * zoom,
     y: canvasHeight / 2 - up * zoom,
   };
+}
+
+export function projectWorldToCanvas(
+  x: number,
+  y: number,
+  z: number,
+  canvasWidth: number,
+  canvasHeight: number,
+): { x: number; y: number } {
+  return projectWorldToCanvasAtZoom(
+    x,
+    y,
+    z,
+    canvasWidth,
+    canvasHeight,
+    sceneCameraZoom(canvasWidth, canvasHeight),
+  );
 }
 
 export interface LabelRect {
@@ -348,16 +380,27 @@ export function machineLabelRect(
   canvasWidth: number,
   canvasHeight: number,
   statusWord: string | null = null,
+  zoom?: number,
 ): LabelRect | null {
   const position = machineLabelPosition(scenario, machineId);
   if (position === null) return null;
-  const center = projectWorldToCanvas(
-    position[0],
-    MACHINE_LABEL_Y,
-    position[1],
-    canvasWidth,
-    canvasHeight,
-  );
+  const center =
+    zoom === undefined
+      ? projectWorldToCanvas(
+          position[0],
+          MACHINE_LABEL_Y,
+          position[1],
+          canvasWidth,
+          canvasHeight,
+        )
+      : projectWorldToCanvasAtZoom(
+          position[0],
+          MACHINE_LABEL_Y,
+          position[1],
+          canvasWidth,
+          canvasHeight,
+          zoom,
+        );
   const size = labelRectSize(machineDisplayName(machineId), statusWord);
   return {
     id: machineId,

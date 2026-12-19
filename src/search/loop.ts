@@ -34,6 +34,7 @@ export type SearchLogRecord =
     }
   | { type: 'checkpoint'; tick: number; hash: string; exports: number }
   | { type: 'search.generation'; tick: number; generation: number; candidateIds: string[] }
+  | { type: 'provider.error'; tick: number; generation: number; reason: string }
   | { type: 'candidate'; candidate: Candidate }
   | { type: 'reference.evaluated'; exports: number | null; reason: string | null }
   | { type: 'controller.register'; id: string; controller: Controller }
@@ -275,10 +276,30 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
 
         const providerPromises: Promise<Awaited<ReturnType<Provider['propose']>>>[] = [];
         for (let k = 0; k < providerCalls; k++) {
-          providerPromises.push(provider.propose(briefing, 1, attemptAbort.signal));
+          providerPromises.push(
+            Promise.resolve().then(() => provider.propose(briefing, 1, attemptAbort.signal)),
+          );
         }
-        const proposeResults = await Promise.all(providerPromises);
+        const settled = await Promise.allSettled(providerPromises);
         await ensureRevision();
+        const proposeResults: Awaited<ReturnType<Provider['propose']>>[] = [];
+        let providerReason: string | null = null;
+        for (let i = 0; i < settled.length; i++) {
+          const entry = settled[i]!;
+          if (entry.status === 'fulfilled') {
+            proposeResults.push(entry.value);
+          } else if (providerReason === null) {
+            providerReason = message(entry.reason);
+          }
+        }
+        if (providerReason !== null) {
+          log({
+            type: 'provider.error',
+            tick: generationSnapshot.tick,
+            generation,
+            reason: providerReason,
+          });
+        }
 
         const generated: Candidate[] = [];
         for (let callIndex = 0; callIndex < proposeResults.length; callIndex++) {
@@ -326,7 +347,7 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
         }
 
         const policyParents: {
-          id: string;
+          id: string | null;
           controller: Controller & { kind: 'policy' };
         }[] = [];
         if (incumbentController.kind === 'policy') {
@@ -344,6 +365,9 @@ export async function runSearchLoop(options: SearchLoopOptions): Promise<SearchR
               controller: bestValidCandidate.controller,
             });
           }
+        }
+        if (providerReason !== null && policyParents.length === 0) {
+          policyParents.push({ id: null, controller: defaultPolicyController(scenario) });
         }
         for (let i = 0; i < mutationCount && policyParents.length > 0; i++) {
           const parent = policyParents[i % policyParents.length]!;
@@ -777,7 +801,9 @@ function markOtherCandidates(candidates: Candidate[], winner: Candidate): void {
   }
 }
 
-function defaultPolicyController(scenario: Scenario): Controller {
+function defaultPolicyController(
+  scenario: Scenario,
+): Controller & { kind: 'policy' } {
   const policy: Policy = {
     v: 1,
     name: 'default',

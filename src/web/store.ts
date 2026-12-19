@@ -44,6 +44,7 @@ interface UiState {
   speed: SimSpeed;
   providerLabel: string;
   lowDetail: boolean;
+  modelUnavailable: boolean;
   selectedEntity: SelectedEntity;
   forecast: number | null;
   forecastHorizon: number;
@@ -74,6 +75,7 @@ interface UiState {
   setSpeed: (speed: SimSpeed) => void;
   setProviderLabel: (label: string) => void;
   setLowDetail: (lowDetail: boolean) => void;
+  setModelUnavailable: (modelUnavailable: boolean) => void;
   selectEntity: (entity: SelectedEntity) => void;
   setForecast: (exports: number | null) => void;
   setPreview: (preview: ForecastPreview | null) => void;
@@ -108,6 +110,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   speed: 1,
   providerLabel: 'fixture',
   lowDetail: false,
+  modelUnavailable: false,
   selectedEntity: { kind: 'crossing', id: 'bridge_central' },
   forecast: null,
   forecastHorizon: 2400,
@@ -138,6 +141,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   setSpeed: (speed) => set({ speed }),
   setProviderLabel: (providerLabel) => set({ providerLabel }),
   setLowDetail: (lowDetail) => set({ lowDetail }),
+  setModelUnavailable: (modelUnavailable) => set({ modelUnavailable }),
   selectEntity: (selectedEntity) =>
     set({ selectedEntity, preview: null, message: null }),
   setForecast: (forecast) => set({ forecast }),
@@ -161,6 +165,7 @@ export const useUiStore = create<UiState>((set, get) => ({
       candidateForecasts: {},
       incumbentExports: null,
       selectedCandidateId: null,
+      modelUnavailable: false,
     }),
   upsertCandidate: (candidate) => {
     const current = get().candidates;
@@ -248,5 +253,6 @@ export const useUiStore = create<UiState>((set, get) => ({
       runLogCount: 0,
       replayStatus: 'idle',
       replayMessage: null,
+      modelUnavailable: false,
     }),
 }));

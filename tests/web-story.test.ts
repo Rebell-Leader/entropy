@@ -57,8 +57,8 @@ describe('story on screen and scene readability (steer 2026-12-18 14:35)', () =>
     expect(zoomTall).toBeGreaterThanOrEqual(zoomWide);
     expect(sceneCameraZoom(1000, 600)).not.toBe(sceneCameraZoom(800, 600));
     const expected = Math.min(
-      (1000 * 0.9) / 32,
-      (600 * 0.9) / (24 * Math.sin((50 * Math.PI) / 180)),
+      (1000 * 0.94) / 32,
+      (600 * 0.94) / (24 * Math.sin((50 * Math.PI) / 180)),
     );
     expect(zoomWide).toBeCloseTo(expected, 5);
     expect(SCENE_LIGHT_TARGET).toEqual([16, 0, 12]);

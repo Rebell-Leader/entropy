@@ -5,7 +5,9 @@ import {
   BANK_HEIGHT,
   BATTERY_BAR_COUNT,
   BELT_LUMP_COUNT,
+  MACHINE_HEIGHT_SCALE,
   NIGHT_DIM_FACTOR,
+  TALL_PART_HEIGHT_SCALE,
   POWER_SCENERY_X,
   POWER_SCENERY_Z,
   RIVER_CENTER_X,
@@ -20,6 +22,7 @@ import {
   interpolatedUnitPosition,
   junctionSpecs,
   localToWorldXZ,
+  machineAccentColor,
   machineStatusColor,
   nightDimmedIntensity,
   roadDashOffsets,
@@ -169,6 +172,16 @@ describe('web 3D scene utilities (WP5 step 2)', () => {
     const leftWheel = localToWorldXZ(10, 10, 0, -0.46, 0);
     expect(leftWheel.x).toBeCloseTo(9.54, 6);
     expect(leftWheel.z).toBeCloseTo(10, 6);
+  });
+
+  it('scales machine heights and gives each machine kind a saturated accent', () => {
+    expect(MACHINE_HEIGHT_SCALE).toBe(1.6);
+    expect(TALL_PART_HEIGHT_SCALE).toBe(2);
+    const accents = ['mine', 'smelter', 'refinery', 'mill', 'assembly', 'dock'].map(
+      machineAccentColor,
+    );
+    expect(new Set(accents).size).toBe(6);
+    for (const accent of accents) expect(accent).toMatch(/^#[0-9a-f]{6}$/i);
   });
 
   it('places power scenery at grid (24, 20), lights battery bars and dims night to 55%', () => {

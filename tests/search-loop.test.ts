@@ -300,6 +300,38 @@ describe('search loop (WP3 step 6)', () => {
     rolloutHost.dispose();
   }, 20_000);
 
+  it('continues with mutation candidates when the provider always rejects', async () => {
+    const host = new MemorySimHost(splitRiverScenario, closedWorld());
+    const rolloutHost = new NodeRolloutHost(splitRiverScenario);
+    const failingProvider: Provider = {
+      id: 'failing',
+      async propose() {
+        throw new Error('propose failed: 502');
+      },
+    };
+    const result = await runSearchLoop({
+      scenario: splitRiverScenario,
+      simHost: host,
+      rolloutHost,
+      provider: failingProvider,
+      heuristic: congestionHeuristic,
+      heuristicMode: 'reference',
+      horizon: 2400,
+      maxGenerations: 2,
+      providerCalls: 1,
+      mutations: 16,
+    });
+    expect(result.status).toBe('committed');
+    expect(result.commits.length).toBeGreaterThanOrEqual(1);
+    expect(result.commit?.candidateId).toContain('-mut-');
+    expect(
+      result.logs.some(
+        (record) => record.type === 'provider.error' && record.reason.includes('502'),
+      ),
+    ).toBe(true);
+    rolloutHost.dispose();
+  }, 20_000);
+
   it('returns aborted when the external signal is already aborted', async () => {
     const host = new MemorySimHost(splitRiverScenario, closedWorld());
     const rolloutHost = new NodeRolloutHost(splitRiverScenario);

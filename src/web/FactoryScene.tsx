@@ -1,11 +1,10 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Html, OrbitControls, RoundedBox } from '@react-three/drei';
+import { OrbitControls, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
-import type { Scenario, WorldState } from '../contracts';
+import type { Scenario } from '../contracts';
 import {
-  BRIDGE_LABEL_OFFSET,
-  MACHINE_LABEL_OFFSETS,
+  MACHINE_HEIGHT_SCALE,
   MACHINE_LABEL_Y,
   RIVER_CENTER_X,
   RIVER_END_X,
@@ -23,6 +22,7 @@ import {
   bankSpecs,
   batteryLitBars,
   beltLumpPhase,
+  bridgeLabelPosition,
   cargoColor,
   crossingDisplayName,
   gridToWorld,
@@ -31,9 +31,11 @@ import {
   junctionSpecs,
   localToWorldXZ,
   machineDisplayName,
+  machineLabelPosition,
   machineStatusColor,
   machineStatusWord,
   nightDimmedIntensity,
+  projectWorldToCanvasAtZoom,
   roadDashOffsets,
   sceneCameraPosition,
   sceneCameraZoom,
@@ -148,41 +150,94 @@ function CameraRig(): null {
   return null;
 }
 
+function CameraZoomReporter({ onZoom }: { onZoom: (zoom: number) => void }): null {
+  const camera = useThree((state) => state.camera);
+  const lastZoom = useRef(-1);
+  useFrame(() => {
+    const ortho = camera as THREE.OrthographicCamera;
+    if (Math.abs(ortho.zoom - lastZoom.current) > 0.001) {
+      lastZoom.current = ortho.zoom;
+      onZoom(ortho.zoom);
+    }
+  });
+  return null;
+}
+
 export function FactoryScene(): React.ReactElement {
   const [cameraX, cameraY, cameraZ] = sceneCameraPosition();
   const lowDetail = useUiStore((state) => state.lowDetail);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
+  const [cameraZoom, setCameraZoom] = useState(0);
+
+  useEffect(() => {
+    const element = wrapRef.current;
+    if (element === null) return;
+    const update = (): void => {
+      const rect = element.getBoundingClientRect();
+      setCanvasSize({
+        width: Math.max(0, Math.round(rect.width)),
+        height: Math.max(0, Math.round(rect.height)),
+      });
+    };
+    update();
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(update);
+      observer.observe(element);
+      return () => observer.disconnect();
+    }
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+
+  const effectiveZoom =
+    cameraZoom > 0
+      ? cameraZoom
+      : sceneCameraZoom(
+          Math.max(1, canvasSize.width),
+          Math.max(1, canvasSize.height),
+        );
+
   return (
-    <Canvas
-      orthographic
-      shadows={lowDetail ? false : 'soft'}
-      dpr={lowDetail ? 1 : [1, 1.5]}
-      gl={{
-        antialias: true,
-        powerPreference: 'high-performance',
-        toneMapping: THREE.ACESFilmicToneMapping,
-        toneMappingExposure: 1.05,
-      }}
-      camera={{ position: [cameraX, cameraY, cameraZ], zoom: 18, near: 0.1, far: 300 }}
-      onCreated={({ camera, gl }) => {
-        gl.toneMapping = THREE.ACESFilmicToneMapping;
-        gl.toneMappingExposure = 1.05;
-        gl.shadowMap.enabled = !lowDetail;
-        camera.lookAt(MAP_CENTER[0], MAP_CENTER[1], MAP_CENTER[2]);
-      }}
-    >
-      <color attach="background" args={['#0b1016']} />
-      <CameraRig />
-      <OrbitControls
-        makeDefault
-        target={MAP_CENTER}
-        enableRotate={false}
-        enablePan={false}
-        enableZoom
-        minZoom={4}
-        maxZoom={160}
+    <div className="scene-wrap" ref={wrapRef}>
+      <Canvas
+        orthographic
+        shadows={lowDetail ? false : 'percentage'}
+        dpr={lowDetail ? 1 : [1, 1.5]}
+        gl={{
+          antialias: true,
+          powerPreference: 'high-performance',
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.05,
+        }}
+        camera={{ position: [cameraX, cameraY, cameraZ], zoom: 18, near: 0.1, far: 300 }}
+        onCreated={({ camera, gl }) => {
+          gl.toneMapping = THREE.ACESFilmicToneMapping;
+          gl.toneMappingExposure = 1.05;
+          gl.shadowMap.enabled = !lowDetail;
+          camera.lookAt(MAP_CENTER[0], MAP_CENTER[1], MAP_CENTER[2]);
+        }}
+      >
+        <color attach="background" args={['#14181d']} />
+        <CameraRig />
+        <CameraZoomReporter onZoom={setCameraZoom} />
+        <OrbitControls
+          makeDefault
+          target={MAP_CENTER}
+          enableRotate={false}
+          enablePan={false}
+          enableZoom
+          minZoom={4}
+          maxZoom={160}
+        />
+        <SceneContent />
+      </Canvas>
+      <SceneOverlay
+        canvasWidth={canvasSize.width}
+        canvasHeight={canvasSize.height}
+        zoom={effectiveZoom}
       />
-      <SceneContent />
-    </Canvas>
+    </div>
   );
 }
 
@@ -277,9 +332,9 @@ function Ground({ scenario }: { scenario: Scenario }): React.ReactElement {
           castShadow
         >
           <meshStandardMaterial
-            color={bank.id === 'west' ? '#1d232b' : '#1b2128'}
-            roughness={0.95}
-            metalness={0.02}
+            color={bank.id === 'west' ? '#39424d' : '#37414b'}
+            roughness={0.9}
+            metalness={0.04}
           />
         </RoundedBox>
       ))}
@@ -287,7 +342,7 @@ function Ground({ scenario }: { scenario: Scenario }): React.ReactElement {
       {junctions.map((junction) => (
         <mesh key={junction.id} position={[junction.x, 0.022, junction.z]} receiveShadow>
           <cylinderGeometry args={[0.42, 0.42, 0.044, 24]} />
-          <meshStandardMaterial color="#46515e" roughness={0.85} metalness={0.08} />
+          <meshStandardMaterial color="#4b5765" roughness={0.85} metalness={0.08} />
         </mesh>
       ))}
     </>
@@ -432,7 +487,7 @@ function Roads({ scenario }: { scenario: Scenario }): React.ReactElement {
           castShadow
         >
           <boxGeometry args={[road.length, 0.04, 0.52]} />
-          <meshStandardMaterial color="#333b44" roughness={0.9} />
+          <meshStandardMaterial color="#566170" roughness={0.9} />
         </mesh>
       ))}
       <instancedMesh
@@ -441,7 +496,7 @@ function Roads({ scenario }: { scenario: Scenario }): React.ReactElement {
         frustumCulled={false}
       >
         <boxGeometry args={[ROAD_DASH_LENGTH, 0.012, 0.07]} />
-        <meshStandardMaterial color="#a8b3c1" roughness={0.8} />
+        <meshStandardMaterial color="#f8fafc" roughness={0.8} />
       </instancedMesh>
     </>
   );
@@ -461,17 +516,17 @@ function MachineStatusLamp({
   const intensity = isDay ? baseIntensity : baseIntensity * 1.8;
   return (
     <group position={[1.15, 0, -1.05]}>
-      <mesh position={[0, 0.95, 0]} castShadow>
-        <cylinderGeometry args={[0.035, 0.05, 1.9, 8]} />
+      <mesh position={[0, 1.5, 0]} castShadow>
+        <cylinderGeometry args={[0.035, 0.05, 3.0, 8]} />
         <meshStandardMaterial
-          color="#64748b"
+          color="#8d9aac"
           roughness={0.6}
           metalness={0.4}
           transparent={disabled}
           opacity={disabled ? 0.5 : 1}
         />
       </mesh>
-      <mesh position={[0, 1.98, 0]}>
+      <mesh position={[0, 3.12, 0]}>
         <sphereGeometry args={[0.14, 12, 12]} />
         <meshStandardMaterial
           color={color}
@@ -534,9 +589,9 @@ function SceneLighting({
     <>
       <hemisphereLight
         args={[
-          isDay ? '#dbeafe' : '#1e293b',
-          isDay ? '#1f2937' : '#050b12',
-          nightDimmedIntensity(0.9, isDay),
+          isDay ? '#e8f1ff' : '#243244',
+          isDay ? '#3b4552' : '#14181d',
+          nightDimmedIntensity(1.5, isDay),
         ]}
       />
       <directionalLight
@@ -558,6 +613,120 @@ function SceneLighting({
         shadow-radius={4}
       />
     </>
+  );
+}
+
+let burstSequence = 0;
+
+function SceneOverlay({
+  canvasWidth,
+  canvasHeight,
+  zoom,
+}: {
+  canvasWidth: number;
+  canvasHeight: number;
+  zoom: number;
+}): React.ReactElement {
+  const tick = useUiStore((state) => state.tick);
+  const scenario = getClientScenario();
+  const state = getSimState();
+  const [bursts, setBursts] = useState<{ id: number; amount: number; x: number; y: number }[]>(
+    [],
+  );
+  const previousExports = useRef<number | null>(null);
+
+  useEffect(() => {
+    const current = getSimState();
+    if (current === null) return;
+    const previous = previousExports.current;
+    previousExports.current = current.exports;
+    if (previous === null || current.exports <= previous) return;
+    const dock = nodeWorld(scenario, 'dock');
+    if (dock === null || canvasWidth <= 0 || canvasHeight <= 0) return;
+    const screen = projectWorldToCanvasAtZoom(
+      dock[0],
+      2.5,
+      dock[1],
+      canvasWidth,
+      canvasHeight,
+      zoom,
+    );
+    const id = ++burstSequence;
+    const amount = current.exports - previous;
+    setBursts((currentBursts) => [
+      ...currentBursts.slice(-5),
+      { id, amount, x: screen.x, y: screen.y },
+    ]);
+    setTimeout(() => {
+      setBursts((currentBursts) => currentBursts.filter((entry) => entry.id !== id));
+    }, 900);
+  }, [tick, canvasWidth, canvasHeight, zoom, scenario]);
+
+  if (canvasWidth <= 0 || canvasHeight <= 0) return <div className="scene-overlay" />;
+
+  const project = (x: number, y: number, z: number): { x: number; y: number } =>
+    projectWorldToCanvasAtZoom(x, y, z, canvasWidth, canvasHeight, zoom);
+
+  return (
+    <div className="scene-overlay">
+      {scenario.machines.map((def, index) => {
+        const position = machineLabelPosition(scenario, def.id);
+        if (position === null) return null;
+        const screen = project(position[0], MACHINE_LABEL_Y, position[1]);
+        const machine = state?.machines[index];
+        const status = machine?.status ?? (def.startsEnabled ? 'starved' : 'disabled');
+        const statusWord = machineStatusWord(status);
+        return (
+          <div
+            key={def.id}
+            className={`scene-label machine-label status-${status}`}
+            data-machine-id={def.id}
+            style={{ left: screen.x, top: screen.y }}
+          >
+            <span
+              className="status-dot"
+              style={{ backgroundColor: machineStatusColor(status) }}
+              aria-hidden="true"
+            />
+            <strong>{machineDisplayName(def.id)}</strong>
+            {statusWord !== null ? <span className="status-word">{statusWord}</span> : null}
+          </div>
+        );
+      })}
+      {scenario.crossings.map((crossing, index) => {
+        const open = state === null || state.crossingOpen[index] !== false;
+        if (open) return null;
+        const effect = state?.effects.find(
+          (entry) => entry.kind === 'close_crossing' && entry.target === crossing.id,
+        );
+        const secondsLeft =
+          effect === undefined || state === null
+            ? 0
+            : Math.max(0, Math.ceil((effect.untilTick - state.tick) / 10));
+        const position = bridgeLabelPosition(scenario, crossing.id);
+        if (position === null) return null;
+        const screen = project(position[0], 1.05, position[1]);
+        return (
+          <div
+            key={`bridge-${crossing.id}`}
+            className="scene-label bridge-label bridge-closed"
+            style={{ left: screen.x, top: screen.y }}
+          >
+            <strong>{crossingDisplayName(crossing.id)}</strong>
+            <span className="bridge-seconds">{secondsLeft}s left</span>
+          </div>
+        );
+      })}
+      {bursts.map((burst) => (
+        <div
+          key={burst.id}
+          className="export-burst"
+          style={{ left: burst.x, top: burst.y }}
+        >
+          +{burst.amount}
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -606,13 +775,6 @@ function SceneContent(): React.ReactElement {
       {bridges.map((bridge) => {
         const crossingIndex = scenario.crossings.findIndex((c) => c.id === bridge.id);
         const open = state === null || state.crossingOpen[crossingIndex] !== false;
-        const effect = state?.effects.find(
-          (entry) => entry.kind === 'close_crossing' && entry.target === bridge.id,
-        );
-        const secondsLeft =
-          effect === undefined || state === null
-            ? 0
-            : Math.max(0, Math.ceil((effect.untilTick - state.tick) / 10));
         const selected =
           selectedEntity.kind === 'crossing' && selectedEntity.id === bridge.id;
         return (
@@ -666,19 +828,6 @@ function SceneContent(): React.ReactElement {
                 <meshBasicMaterial color="#fbbf24" wireframe />
               </mesh>
             ) : null}
-            {!open ? (
-              <Html
-                position={[BRIDGE_LABEL_OFFSET[0], 0.95, BRIDGE_LABEL_OFFSET[1]]}
-                center
-                pointerEvents="none"
-                zIndexRange={[10, 0]}
-              >
-                <div className="scene-label bridge-label bridge-closed">
-                  <strong>{crossingDisplayName(bridge.id)}</strong>
-                  <span className="bridge-seconds">{secondsLeft}s left</span>
-                </div>
-              </Html>
-            ) : null}
           </group>
         );
       })}
@@ -696,12 +845,11 @@ function SceneContent(): React.ReactElement {
           machine?.in ?? def.inputs.map((entry) => ({ item: entry.item, stock: 0, reserved: 0 }));
         const outputs =
           machine?.out ?? def.outputs.map((entry) => ({ item: entry.item, stock: 0, reserved: 0 }));
-        const lightColor = machineStatusColor(status);
-        const labelOffset = MACHINE_LABEL_OFFSETS[def.id] ?? [0, -1];
         const Builder = machineBuilderFor(def);
         return (
           <group key={def.id} position={[x, 0, z]}>
             <group
+              scale={[1, MACHINE_HEIGHT_SCALE, 1]}
               onClick={(event) => {
                 event.stopPropagation();
                 selectEntity({ kind: 'machine', id: def.id });
@@ -757,30 +905,11 @@ function SceneContent(): React.ReactElement {
                 <meshBasicMaterial color="#fbbf24" />
               </mesh>
             ) : null}
-            <Html
-              position={[labelOffset[0], MACHINE_LABEL_Y, labelOffset[1]]}
-              center
-              pointerEvents="none"
-              zIndexRange={[10, 0]}
-            >
-              <div className={`scene-label machine-label status-${status}`}>
-                <span
-                  className="status-dot"
-                  style={{ backgroundColor: lightColor }}
-                  aria-hidden="true"
-                />
-                <strong>{machineDisplayName(def.id)}</strong>
-                {machineStatusWord(status) !== null ? (
-                  <span className="status-word">{status}</span>
-                ) : null}
-              </div>
-            </Html>
           </group>
         );
       })}
 
       <Haulers isDay={isDay} />
-      <ExportBursts />
     </group>
   );
 }
@@ -938,44 +1067,4 @@ const Haulers = memo(function Haulers({ isDay }: { isDay: boolean }): React.Reac
   );
 });
 
-let burstSequence = 0;
 
-function ExportBursts(): React.ReactElement {
-  const tick = useUiStore((state) => state.tick);
-  const scenario = getClientScenario();
-  const [bursts, setBursts] = useState<{ id: number; amount: number }[]>([]);
-  const previousExports = useRef<number | null>(null);
-  const dock = nodeWorld(scenario, 'dock');
-
-  useEffect(() => {
-    const state: WorldState | null = getSimState();
-    if (state === null) return;
-    const previous = previousExports.current;
-    previousExports.current = state.exports;
-    if (previous !== null && state.exports > previous) {
-      const id = ++burstSequence;
-      const amount = state.exports - previous;
-      setBursts((current) => [...current.slice(-5), { id, amount }]);
-      setTimeout(() => {
-        setBursts((current) => current.filter((entry) => entry.id !== id));
-      }, 900);
-    }
-  }, [tick]);
-
-  if (dock === null || bursts.length === 0) return <></>;
-  return (
-    <>
-      {bursts.map((burst, index) => (
-        <Html
-          key={burst.id}
-          position={[dock[0], 2.5 + index * 0.25, dock[1]]}
-          center
-          pointerEvents="none"
-          zIndexRange={[20, 0]}
-        >
-          <div className="export-burst">+{burst.amount}</div>
-        </Html>
-      ))}
-    </>
-  );
-}
