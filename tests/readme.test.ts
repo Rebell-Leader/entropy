@@ -39,6 +39,12 @@ describe('README disclosure and measured results (steer 2026-12-18 P7/P8)', () =
     expect(readme).toContain(
       'Mutation-only search matched or beat the model arm in 4 of 6 disruptions at equal wall time.',
     );
+    expect(readme).toContain(
+      'Mutation-only search and the model arm beat the default controller in every disruption; the hand-written controller ties it in two.',
+    );
+    expect(readme).toContain('Model + mutations (3 runs)');
+    expect(readme).toContain('docs/results/suite.svg');
+    expect(readme).toContain('The model + mutations arm is the full loop');
     expect(readme).toContain('20/20 proposals valid');
     expect(readme).toContain('19/20 proposals valid (95.0%)');
     expect(readme).toContain('median latency 1214 ms');

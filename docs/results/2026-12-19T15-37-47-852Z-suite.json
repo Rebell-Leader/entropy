@@ -1,0 +1,422 @@
+{
+  "generatedAt": "2026-12-19T15:37:47.852Z",
+  "horizon": 2400,
+  "modelRunsPerDisruption": 3,
+  "disruptions": [
+    {
+      "id": "central_closed_600",
+      "label": "central bridge closed 600",
+      "commands": [
+        {
+          "kind": "close_crossing",
+          "target": "bridge_central",
+          "durationTicks": 600
+        }
+      ],
+      "defaultExports": 45,
+      "congestionExports": 54,
+      "mutationBudgetSeconds": 11.721460808333333,
+      "mutationExports": 51,
+      "mutationEvaluated": 961,
+      "modelRuns": [
+        {
+          "run": 1,
+          "forecastExports": 54,
+          "secondsToFirstCommit": 4.878822152000001,
+          "secondsToBestCommit": 10.294956964999999,
+          "wallSeconds": 16.753838204,
+          "calls": 12,
+          "completionTokens": 5821,
+          "promptTokens": 51899,
+          "servedModels": [
+            "deepseek-v4p1-flash-1214-ultrafast",
+            "glm-5p3"
+          ],
+          "status": "committed",
+          "commits": 2,
+          "heuristicReferenceExports": 54
+        },
+        {
+          "run": 2,
+          "forecastExports": 54,
+          "secondsToFirstCommit": 4.471469566,
+          "secondsToBestCommit": 4.471469566,
+          "wallSeconds": 8.208695947,
+          "calls": 9,
+          "completionTokens": 4053,
+          "promptTokens": 37671,
+          "servedModels": [
+            "deepseek-v4p1-flash-1214-ultrafast",
+            "glm-5p3"
+          ],
+          "status": "committed",
+          "commits": 1,
+          "heuristicReferenceExports": 54
+        },
+        {
+          "run": 3,
+          "forecastExports": 54,
+          "secondsToFirstCommit": 2.223834813000001,
+          "secondsToBestCommit": 2.223834813000001,
+          "wallSeconds": 10.201848274000003,
+          "calls": 9,
+          "completionTokens": 4569,
+          "promptTokens": 37417,
+          "servedModels": [
+            "deepseek-v4p1-flash-1214-ultrafast",
+            "glm-5p3"
+          ],
+          "status": "committed",
+          "commits": 1,
+          "heuristicReferenceExports": 54
+        }
+      ]
+    },
+    {
+      "id": "south_closed_600",
+      "label": "south bridge closed 600",
+      "commands": [
+        {
+          "kind": "close_crossing",
+          "target": "bridge_south",
+          "durationTicks": 600
+        }
+      ],
+      "defaultExports": 56,
+      "congestionExports": 57,
+      "mutationBudgetSeconds": 9.200190013333334,
+      "mutationExports": 59,
+      "mutationEvaluated": 851,
+      "modelRuns": [
+        {
+          "run": 1,
+          "forecastExports": 57,
+          "secondsToFirstCommit": 3.9841279370000047,
+          "secondsToBestCommit": 3.9841279370000047,
+          "wallSeconds": 7.810864058999999,
+          "calls": 9,
+          "completionTokens": 5742,
+          "promptTokens": 42369,
+          "servedModels": [
+            "deepseek-v4p1-flash-1214-ultrafast",
+            "glm-5p3"
+          ],
+          "status": "committed",
+          "commits": 1,
+          "heuristicReferenceExports": 57
+        },
+        {
+          "run": 2,
+          "forecastExports": 57,
+          "secondsToFirstCommit": 1.9685286979999945,
+          "secondsToBestCommit": 1.9685286979999945,
+          "wallSeconds": 5.520175665999996,
+          "calls": 9,
+          "completionTokens": 3327,
+          "promptTokens": 36408,
+          "servedModels": [
+            "deepseek-v4p1-flash-1214-ultrafast"
+          ],
+          "status": "committed",
+          "commits": 1,
+          "heuristicReferenceExports": 57
+        },
+        {
+          "run": 3,
+          "forecastExports": 57,
+          "secondsToFirstCommit": 4.464736025999999,
+          "secondsToBestCommit": 4.464736025999999,
+          "wallSeconds": 14.269530315000004,
+          "calls": 9,
+          "completionTokens": 6955,
+          "promptTokens": 44591,
+          "servedModels": [
+            "deepseek-v4p1-flash-1214-ultrafast",
+            "glm-5p3"
+          ],
+          "status": "committed",
+          "commits": 1,
+          "heuristicReferenceExports": 57
+        }
+      ]
+    },
+    {
+      "id": "both_closed_300",
+      "label": "both bridges closed 300",
+      "commands": [
+        {
+          "kind": "close_crossing",
+          "target": "bridge_central",
+          "durationTicks": 300
+        },
+        {
+          "kind": "close_crossing",
+          "target": "bridge_south",
+          "durationTicks": 300
+        }
+      ],
+      "defaultExports": 50,
+      "congestionExports": 53,
+      "mutationBudgetSeconds": 10.472213058333336,
+      "mutationExports": 55,
+      "mutationEvaluated": 809,
+      "modelRuns": [
+        {
+          "run": 1,
+          "forecastExports": 52,
+          "secondsToFirstCommit": 4.517040097000004,
+          "secondsToBestCommit": 4.517040097000004,
+          "wallSeconds": 8.060884189999998,
+          "calls": 9,
+          "completionTokens": 3943,
+          "promptTokens": 37599,
+          "servedModels": [
+            "deepseek-v4p1-flash-1214-ultrafast",
+            "glm-5p3"
+          ],
+          "status": "committed",
+          "commits": 1,
+          "heuristicReferenceExports": 53
+        },
+        {
+          "run": 2,
+          "forecastExports": 54,
+          "secondsToFirstCommit": 5.929295196000006,
+          "secondsToBestCommit": 12.126433269000001,
+          "wallSeconds": 16.261335252000006,
+          "calls": 15,
+          "completionTokens": 7863,
+          "promptTokens": 69385,
+          "servedModels": [
+            "deepseek-v4p1-flash-1214-ultrafast",
+            "glm-5p3"
+          ],
+          "status": "committed",
+          "commits": 2,
+          "heuristicReferenceExports": 53
+        },
+        {
+          "run": 3,
+          "forecastExports": 53,
+          "secondsToFirstCommit": 1.945319479999991,
+          "secondsToBestCommit": 3.7139699549999934,
+          "wallSeconds": 7.094419733000002,
+          "calls": 12,
+          "completionTokens": 5649,
+          "promptTokens": 53264,
+          "servedModels": [
+            "deepseek-v4p1-flash-1214-ultrafast"
+          ],
+          "status": "committed",
+          "commits": 2,
+          "heuristicReferenceExports": 53
+        }
+      ]
+    },
+    {
+      "id": "cut_power_firm_50_1200",
+      "label": "cut_power firm 50% for 1200",
+      "commands": [
+        {
+          "kind": "cut_power",
+          "source": "firm",
+          "pct": 50,
+          "durationTicks": 1200
+        }
+      ],
+      "defaultExports": 53,
+      "congestionExports": 53,
+      "mutationBudgetSeconds": 18.70551195600001,
+      "mutationExports": 55,
+      "mutationEvaluated": 1648,
+      "modelRuns": [
+        {
+          "run": 1,
+          "forecastExports": 55,
+          "secondsToFirstCommit": 2.1643373710000016,
+          "secondsToBestCommit": 13.553953437999983,
+          "wallSeconds": 30.212241621000008,
+          "calls": 12,
+          "completionTokens": 9342,
+          "promptTokens": 55049,
+          "servedModels": [
+            "deepseek-v4p1-flash-1214-ultrafast",
+            "glm-5p3"
+          ],
+          "status": "committed",
+          "commits": 2,
+          "heuristicReferenceExports": 53
+        },
+        {
+          "run": 2,
+          "forecastExports": 57,
+          "secondsToFirstCommit": 2.1531763190000204,
+          "secondsToBestCommit": 2.1531763190000204,
+          "wallSeconds": 5.464985076000012,
+          "calls": 9,
+          "completionTokens": 3584,
+          "promptTokens": 36834,
+          "servedModels": [
+            "deepseek-v4p1-flash-1214-ultrafast"
+          ],
+          "status": "committed",
+          "commits": 1,
+          "heuristicReferenceExports": 53
+        },
+        {
+          "run": 3,
+          "forecastExports": 56,
+          "secondsToFirstCommit": 7.765481427999999,
+          "secondsToBestCommit": 9.760485986999992,
+          "wallSeconds": 20.439309171,
+          "calls": 12,
+          "completionTokens": 6241,
+          "promptTokens": 50968,
+          "servedModels": [
+            "deepseek-v4p1-flash-1214-ultrafast",
+            "glm-5p3"
+          ],
+          "status": "committed",
+          "commits": 2,
+          "heuristicReferenceExports": 53
+        }
+      ]
+    },
+    {
+      "id": "slow_loaded_units_3_900",
+      "label": "slow_loaded_units factor 3 for 900",
+      "commands": [
+        {
+          "kind": "slow_loaded_units",
+          "factor": 3,
+          "durationTicks": 900
+        }
+      ],
+      "defaultExports": 44,
+      "congestionExports": 46,
+      "mutationBudgetSeconds": 8.565053679999993,
+      "mutationExports": 52,
+      "mutationEvaluated": 775,
+      "modelRuns": [
+        {
+          "run": 1,
+          "forecastExports": 51,
+          "secondsToFirstCommit": 1.9128878620000032,
+          "secondsToBestCommit": 1.9128878620000032,
+          "wallSeconds": 7.922955309000011,
+          "calls": 9,
+          "completionTokens": 3969,
+          "promptTokens": 32421,
+          "servedModels": [
+            "deepseek-v4p1-flash-1214-ultrafast",
+            "glm-5p3"
+          ],
+          "status": "committed",
+          "commits": 1,
+          "heuristicReferenceExports": 46
+        },
+        {
+          "run": 2,
+          "forecastExports": 51,
+          "secondsToFirstCommit": 2.0254023929999967,
+          "secondsToBestCommit": 2.0254023929999967,
+          "wallSeconds": 6.41620940599998,
+          "calls": 9,
+          "completionTokens": 4320,
+          "promptTokens": 32454,
+          "servedModels": [
+            "deepseek-v4p1-flash-1214-ultrafast"
+          ],
+          "status": "committed",
+          "commits": 1,
+          "heuristicReferenceExports": 46
+        },
+        {
+          "run": 3,
+          "forecastExports": 51,
+          "secondsToFirstCommit": 1.949897502000007,
+          "secondsToBestCommit": 1.949897502000007,
+          "wallSeconds": 11.355996324999985,
+          "calls": 9,
+          "completionTokens": 4404,
+          "promptTokens": 37672,
+          "servedModels": [
+            "deepseek-v4p1-flash-1214-ultrafast",
+            "glm-5p3"
+          ],
+          "status": "committed",
+          "commits": 1,
+          "heuristicReferenceExports": 46
+        }
+      ]
+    },
+    {
+      "id": "slow_machine_refinery_3_900",
+      "label": "slow_machine refinery factor 3 for 900",
+      "commands": [
+        {
+          "kind": "slow_machine",
+          "target": "refinery",
+          "factor": 3,
+          "durationTicks": 900
+        }
+      ],
+      "defaultExports": 44,
+      "congestionExports": 44,
+      "mutationBudgetSeconds": 6.330941940666672,
+      "mutationExports": 45,
+      "mutationEvaluated": 529,
+      "modelRuns": [
+        {
+          "run": 1,
+          "forecastExports": 45,
+          "secondsToFirstCommit": 4.485900901999994,
+          "secondsToBestCommit": 4.485900901999994,
+          "wallSeconds": 7.856366015000007,
+          "calls": 9,
+          "completionTokens": 3913,
+          "promptTokens": 36508,
+          "servedModels": [
+            "deepseek-v4p1-flash-1214-ultrafast",
+            "glm-5p3"
+          ],
+          "status": "committed",
+          "commits": 1,
+          "heuristicReferenceExports": 44
+        },
+        {
+          "run": 2,
+          "forecastExports": 46,
+          "secondsToFirstCommit": 1.9922035770000075,
+          "secondsToBestCommit": 1.9922035770000075,
+          "wallSeconds": 5.424432344,
+          "calls": 9,
+          "completionTokens": 4727,
+          "promptTokens": 38775,
+          "servedModels": [
+            "deepseek-v4p1-flash-1214-ultrafast"
+          ],
+          "status": "committed",
+          "commits": 1,
+          "heuristicReferenceExports": 44
+        },
+        {
+          "run": 3,
+          "forecastExports": 46,
+          "secondsToFirstCommit": 1.907349795999995,
+          "secondsToBestCommit": 1.907349795999995,
+          "wallSeconds": 5.712027463000005,
+          "calls": 9,
+          "completionTokens": 6702,
+          "promptTokens": 43623,
+          "servedModels": [
+            "deepseek-v4p1-flash-1214-ultrafast"
+          ],
+          "status": "committed",
+          "commits": 1,
+          "heuristicReferenceExports": 44
+        }
+      ]
+    }
+  ]
+}

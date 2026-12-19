@@ -553,3 +553,12 @@
 - `LiveChart` switches to the round chart for `active`/`ended` rounds with the three labels and current values in the legend; red disruption and green rewrite markers stay. Free play keeps the existing rolling chart.
 - Tests: fixture-log series values, live point and current-tick cutoff, and a two-disruption counterfactual test showing the orange series matches before the second disruption tick and diverges after. Browser check at 1280×720 confirmed three polylines in round mode and the free-play chart after Reset → Free play. `npm run check` green (49 files, 423 tests).
 - Failed: nothing failed.
+
+## 2026-12-19 16:39 CET · obi · WP11 task 6 documentation and evidence
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Renamed the suite column to "Model + mutations (3 runs)" in `experiments/suite.ts` and README; fixed the README default-controller wording to the required sentence; added the full-loop sentence and top section covering audience, three-minute value, measured medians 1.95–8.15 s, recorded N/U/A rounds 43/25/31, 43/18/26, 43/20/24, limits, and reproduction steps.
+- Ran `npm run exp -- --suite` once on `master`: `experiments/out/2026-12-19T15-37-47-852Z-suite.json` / `.md` (second master run, ~4–5 minutes). Published copies of both master runs and the labelled WP10 branch experiment in `docs/results/`; secret scan (`fw_`, `Bearer`, `api_key`, `Authorization`, e-mail patterns) found no hits.
+- Generated `docs/results/suite.svg` from the second master run (default, congestion.js, mutation-only, model + mutations median with three run dots), embedded it in the README; added disclosure line and `docs/usability-test.md` protocol with an empty table (not linked from README).
+- `npm run check` green (49 files, 423 tests).
+- Failed: nothing failed.

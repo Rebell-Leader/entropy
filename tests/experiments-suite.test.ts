@@ -56,5 +56,6 @@ describe('generality suite configuration (steer 2026-12-18 B)', () => {
     expect(markdown).toContain('central bridge closed 600');
     expect(markdown).toContain('53 / 53 / 53');
     expect(markdown).toContain('Mutation-only');
+    expect(markdown).toContain('Model + mutations (3 runs)');
   });
 });

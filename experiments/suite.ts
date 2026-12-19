@@ -337,7 +337,7 @@ function formatSeconds(value: number | null): string {
 
 export function renderSuiteMarkdown(result: SuiteResult): string {
   const lines: string[] = [];
-  lines.push('| Disruption | Default | congestion.js | Mutation-only (equal wall) | Model (3 runs) |');
+  lines.push('| Disruption | Default | congestion.js | Mutation-only (equal wall) | Model + mutations (3 runs) |');
   lines.push('|---|---:|---:|---:|---|');
   for (const entry of result.disruptions) {
     const modelExports = entry.modelRuns.map((run) => run.forecastExports);
