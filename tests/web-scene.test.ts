@@ -3,11 +3,14 @@ import { splitRiverScenario } from '../src/scenarios/split-river';
 import { createWorld } from '../src/sim';
 import {
   BANK_HEIGHT,
+  BELT_LUMP_COUNT,
   RIVER_CENTER_X,
   RIVER_END_X,
   RIVER_START_X,
   bankSpecs,
+  beltLumpPhase,
   cargoColor,
+  dockDropState,
   gridToWorld,
   interpolatedUnitPosition,
   junctionSpecs,
@@ -124,5 +127,28 @@ describe('web 3D scene utilities (WP5 step 2)', () => {
     }
     expect(offsets[offsets.length - 1]!).toBeLessThanOrEqual(4 / 2 - 0.25);
     expect(roadDashOffsets(0.5)).toEqual([]);
+  });
+
+  it('moves belt lumps at the belt interval rate and loops cleanly', () => {
+    expect(BELT_LUMP_COUNT).toBe(3);
+    const phase0 = beltLumpPhase(0, 20, 0);
+    const phase1 = beltLumpPhase(20, 20, 0);
+    expect(phase0).toBe(0);
+    expect(phase1).toBeCloseTo(1 / 3, 6);
+    expect(beltLumpPhase(60, 20, 0)).toBeCloseTo(0, 6);
+    expect(beltLumpPhase(20, 20, 1)).toBeCloseTo(2 / 3, 6);
+    expect(beltLumpPhase(20, 20, 2)).toBeCloseTo(0, 6);
+  });
+
+  it('drops an export container then shrinks it over three seconds', () => {
+    expect(dockDropState(0)).toEqual({ y: 2.8, scale: 1, visible: true });
+    const landed = dockDropState(0.35);
+    expect(landed.y).toBeCloseTo(1.62, 6);
+    expect(landed.scale).toBe(1);
+    expect(landed.visible).toBe(true);
+    expect(dockDropState(2).scale).toBe(1);
+    expect(dockDropState(2.5).scale).toBeCloseTo(0.5, 6);
+    expect(dockDropState(3).visible).toBe(false);
+    expect(dockDropState(4).visible).toBe(false);
   });
 });

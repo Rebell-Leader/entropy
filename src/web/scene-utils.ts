@@ -65,6 +65,45 @@ export const RIVER_WIDTH = RIVER_END_X - RIVER_START_X;
 export const BANK_HEIGHT = 0.4;
 export const ROAD_DASH_SPACING = 1;
 export const ROAD_DASH_LENGTH = 0.45;
+export const BELT_LUMP_COUNT = 3;
+export const DOCK_DROP_DURATION_SECONDS = 3;
+export const DOCK_DROP_SHRINK_START_SECONDS = 2;
+export const DOCK_DROP_TARGET_Y = 1.62;
+
+export function beltLumpPhase(
+  tick: number,
+  intervalTicks: number,
+  index: number,
+  count = BELT_LUMP_COUNT,
+): number {
+  const safeInterval = Math.max(1, intervalTicks);
+  const safeCount = Math.max(1, count);
+  const period = safeInterval * safeCount;
+  const raw = tick / period + index / safeCount;
+  return ((raw % 1) + 1) % 1;
+}
+
+export interface DockDropState {
+  y: number;
+  scale: number;
+  visible: boolean;
+}
+
+export function dockDropState(elapsedSeconds: number): DockDropState {
+  if (elapsedSeconds >= DOCK_DROP_DURATION_SECONDS) {
+    return { y: DOCK_DROP_TARGET_Y, scale: 0, visible: false };
+  }
+  const dropProgress = Math.min(1, Math.max(0, elapsedSeconds / 0.35));
+  const y = 2.8 - (2.8 - DOCK_DROP_TARGET_Y) * (dropProgress * dropProgress);
+  let scale = 1;
+  if (elapsedSeconds > DOCK_DROP_SHRINK_START_SECONDS) {
+    const shrink =
+      (elapsedSeconds - DOCK_DROP_SHRINK_START_SECONDS) /
+      (DOCK_DROP_DURATION_SECONDS - DOCK_DROP_SHRINK_START_SECONDS);
+    scale = Math.max(0, 1 - shrink);
+  }
+  return { y, scale, visible: true };
+}
 
 export interface BankSpec {
   id: 'west' | 'east';

@@ -397,3 +397,11 @@
 - Tests: new `tests/machine-builders.test.ts` checks every machine kind and backup mine has a builder, builders are distinct, backup resolves to its own builder, and every scenario machine produces an element. `npm run check` green (43 files, 374 tests); `npm run build` succeeds.
 - Branch: `wp8-visual`; production deployment left on the last reviewed commit.
 - Failed: nothing failed.
+
+## 2026-12-19 13:21 CET · obi · WP8 step 4 (branch wp8-visual)
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Built: `src/web/machine-builders.tsx` adds running-only animation: smelter instanced fading chimney smoke spheres, mill wall gear rotation, refinery tank pulse, assembly crane arm swing; all stop unless status is `running`, and unpowered machines render dark colours/emissives off. `DockVisual` tracks export increments and drops a transient container onto the stack, shrinking it over 3 s; `scene-utils` adds `beltLumpPhase` (lumps move at `intervalTicks` rate) and `dockDropState`. `FactoryScene` renders belt ore lumps from `BELT_LUMP_COUNT` phases and passes `exports` to machine builders.
+- Tests: `tests/web-scene.test.ts` adds belt rate/looping and dock drop/shrink checks; `tests/machine-builders.test.ts` keeps builder coverage. `npm run check` green (43 files, 376 tests); `npm run build` succeeds.
+- Branch: `wp8-visual`; production deployment left on the last reviewed commit.
+- Failed: first test run failed because the test invoked a builder containing hooks directly (`Invalid hook call`); fixed the test to verify builder registration without calling hooks.

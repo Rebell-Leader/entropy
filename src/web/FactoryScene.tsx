@@ -14,9 +14,11 @@ import {
   ROAD_DASH_LENGTH,
   SCENE_LIGHT_POSITION,
   SCENE_LIGHT_TARGET,
+  BELT_LUMP_COUNT,
   SCENE_SHADOW_EXTENT,
   SCENE_SHADOW_MAP_SIZE,
   bankSpecs,
+  beltLumpPhase,
   cargoColor,
   crossingDisplayName,
   gridToWorld,
@@ -283,6 +285,35 @@ function Ground({ scenario }: { scenario: Scenario }): React.ReactElement {
   );
 }
 
+function BeltLumps({ scenario }: { scenario: Scenario }): React.ReactElement {
+  const tick = useUiStore((state) => state.tick);
+  return (
+    <>
+      {scenario.belts.map((belt, beltIndex) => {
+        const from = nodeWorld(scenario, belt.from);
+        const to = nodeWorld(scenario, belt.to);
+        if (from === null || to === null) return null;
+        const color = itemColor(belt.item);
+        return (
+          <group key={`belt-lumps-${beltIndex}`}>
+            {Array.from({ length: BELT_LUMP_COUNT }, (_, index) => {
+              const phase = beltLumpPhase(tick, belt.intervalTicks, index);
+              const x = from[0] + (to[0] - from[0]) * phase;
+              const z = from[1] + (to[1] - from[1]) * phase;
+              return (
+                <mesh key={index} position={[x, 0.17, z]} castShadow>
+                  <dodecahedronGeometry args={[0.14, 0]} />
+                  <meshStandardMaterial color={color} roughness={0.85} />
+                </mesh>
+              );
+            })}
+          </group>
+        );
+      })}
+    </>
+  );
+}
+
 function Roads({ scenario }: { scenario: Scenario }): React.ReactElement {
   const roads = useMemo(() => roadSpecs(scenario), [scenario]);
   return (
@@ -439,6 +470,7 @@ function SceneContent(): React.ReactElement {
           </mesh>
         );
       })}
+      <BeltLumps scenario={scenario} />
 
       {bridges.map((bridge) => {
         const crossingIndex = scenario.crossings.findIndex((c) => c.id === bridge.id);
@@ -544,7 +576,12 @@ function SceneContent(): React.ReactElement {
                 selectEntity({ kind: 'machine', id: def.id });
               }}
             >
-              <Builder def={def} status={status} enabled={!disabled} />
+              <Builder
+                def={def}
+                status={status}
+                enabled={!disabled}
+                exports={state?.exports ?? 0}
+              />
             </group>
             <MachineStatusLamp status={status} disabled={disabled} />
             {inputs.map((buffer, bufferIndex) => {

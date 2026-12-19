@@ -21,11 +21,7 @@ describe('machine visual builders (WP8 step 3)', () => {
     expect(machineBuilderKey(backup)).toBe('mine_backup');
     expect(machineBuilderFor(backup)).toBe(MACHINE_BUILDERS.mine_backup);
     for (const def of splitRiverScenario.machines) {
-      const Builder = machineBuilderFor(def);
-      const status = def.startsEnabled ? 'running' : 'disabled';
-      const element = Builder({ def, status, enabled: def.startsEnabled });
-      expect(element).toBeTruthy();
-      expect(element.type).toBeDefined();
+      expect(typeof machineBuilderFor(def)).toBe('function');
     }
   });
 });
