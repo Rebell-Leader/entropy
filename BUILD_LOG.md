@@ -495,3 +495,18 @@
 - U3: command preview queue line uses the previewed `close_crossing` command target and names it (e.g., "South bridge queue now 4"); omitted for commands without a crossing target.
 - Verified: `npm run check` green (46 files, 405 tests); browser check at 1280×720 showed "South bridge queue now 0" matching HUD queue.
 - Failed: first replay test ticked with the new controller one tick before its set_controller became effective; fixed the test's live decide selection to match replay.
+
+## 2026-12-19 16:11 CET · obi workspace · WP9/WP10 submission review only
+
+- Reviewer harness was Codex (GPT-6). No Nexus routing or Nexus model was shown for this review. The live game reported `deepseek-v4p1-flash-1214-ultrafast` for both committed controllers. No application, scenario, test or deployment changes.
+- Reviewed the published Indie rubric, submission guide, both local suite results and the public demo. The suite's Model column uses three provider calls and up to eight mutations per generation. The suite outputs under `experiments/out/` are ignored by Git.
+- Played one live Chaos round on the Vercel demo, seed 1, ticks 2400–4200. Closed Central for 1,800 ticks at effective tick 2498. Two model commits at 3.63 s and 5.02 s after acceptance. The round shipped 31 (73 minus 42), against 25 in the unchanged replay and 43 undisturbed. Replay verified 19 checkpoints. Saved the 94-record log locally. The winning four-minute forecast was 40.
+- Separate simulations on a clean archive of master `7d199ed` used the same first controller switch tick (2534) through tick 4200. The original controller yielded 25 total shipments, `congestion.js` yielded 30, and each recorded generated controller used alone from that tick yielded 30 and 31 respectively. In original-controller simulations a 600-tick South closure at tick 2798 yielded 43 alone and 18 combined with the Central closure above. Prepared an interactive comparison for the review outside the repository.
+- `npm run check` passed on `wp10-dispatch` (`5eeb075`, 407 tests) and the master archive (405 tests). The sandbox blocked the tsx IPC pipe for `npm run demo:headless`. The approved rerun in the master archive passed with fixture forecasts of 54 for the hand-written winner and 45 for the incumbent.
+- WP10 closed, branch unmerged, gate 2 of 6.
+
+## 2026-12-19 16:28 CET · obi · WP11 task 0 housekeeping
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Moved the uncommitted 16:11 CET review entry unchanged from `wp10-dispatch` working tree to `master`; appended "WP10 closed, branch unmerged, gate 2 of 6." Appended the 16:30 CET reviewer entry to `docs/decisions.md`. Added `build/WP11-user-value.md` and `build/steer-log/reviewer-entry-20261219-1630.md`. Left `wp10-dispatch` unmerged.
+- Failed: nothing failed.
