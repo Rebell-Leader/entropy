@@ -388,3 +388,23 @@ Medians:
 
 - Accepted with one layout fix (`build/STEER.md` L1): canvas still 44% of the viewport height at 1,280 × 720, idle tray still about 190 px.
 - Seen working in live mode: brighter scene, accent colours, taller buildings, Iron mine label, red command and green commit markers, forecast lines, backup mine switched on by the committed controller, truck queue at the south bridge.
+
+## 2026-12-19 14:30 CET · look at L1 and WP9 on the Vercel deployment (reviewer)
+
+- `master` at b7de5ab, 395 tests green in the reviewer's environment. At 1,280 × 720: canvas 490 px high with an idle tray, 359 px with candidate cards (L1 targets 450 and 330). Accepted.
+- Chaos round played once in live mode: Close Central bridge · 3 min at effective tick 2630; first commit 2.52 s later; 3 commits; end card 72.2%, worst 600 ticks 50.0%, median time to fix 6.6 s.
+- Reviewer measurement, deterministic, warm start seed 1, 1,800 ticks, command at tick 2630 (exports of 43 in the undisturbed reference):
+
+| Intervention | Controller | Exports | Current formula | Total ratio | Worst 600-tick stretch (sum ratio) |
+|---|---|---|---|---|---|
+| Central closed 3 min | default, unchanged | 26 | 59.3% | 60.5% | 28.6% |
+| Central closed 3 min | `congestion.js` 25 ticks after the command | 33 | 71.8% | 76.7% | 50.0% |
+| Central closed 60 s | default, unchanged | 35 | 75.9% | 81.4% | 53.8% |
+| Central closed 60 s | `congestion.js` | 40 | 83.8% | 93.0% | 76.9% |
+| South closed 3 min | default, unchanged | 43 | 100% | 100.0% | 100.0% |
+| South closed 3 min | `congestion.js` | 43 | 90.7% | 100.0% | 92.9% |
+| Central 3 min at +100, South 60 s at +400 | default, unchanged | 18 | 43.5% | 41.9% | 7.1% |
+| Central 3 min at +100, South 60 s at +400 | `congestion.js` | 24 | 52.3% | 55.8% | 15.4% |
+
+- Reading: the live round with controller rewrites (72.2%) sits about 13 points above the same round with the unchanged default controller (59.3%) and level with the hand-written heuristic (71.8%). The per-window formula from WP9 step 1 gives 90.7% to a run with the full 43 exports, so it is replaced by the total ratio (`build/STEER.md` T1). The end card gets the "without the controller rewrites" value (T2) and a per-intervention time to first fix (T3).
+- The south bridge alone does not hurt the default controller. A player needs the central bridge to do damage; the worst combination measured here leaves the default at 41.9% and the heuristic at 55.8%.
