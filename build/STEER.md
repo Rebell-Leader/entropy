@@ -1,18 +1,17 @@
-Look at U1–U3 (reviewer, 2026-12-19 14:52 CET, `master` at b2b590f, https://entropy-ten-pied.vercel.app at 1,280 × 720, live mode). U1–U3 accepted. WP10 continues on its branch; nothing below interrupts it. V1 is for `master` at 18:00 CET, before the chart and the README.
+Look at WP11 (reviewer, 2026-12-19 20:18 CET, `master` at e1b3ecc, https://entropy-ten-pied.vercel.app at 1,280 × 720, live mode). WP11 accepted, tasks 0–6. `npm run check`: 49 files, 423 tests green. The watchdog test passed 5 of 5 runs with two busy loops beside it. The feature freeze is in force: the four items below are defects seen in the round, nothing else is added.
 
-Round replayed: Close Central bridge · 3 min at tick 2495, typed "close the south bridge for one minute" at tick 2713. Ids are now `ctrl_1_2496_1_1_g1-model-2-0`, `ctrl_2_2714_1_1_g1-model-2-0` and so on; no rejected commit; the search started by the bridge reopening ended "done · no improvement". End card fits without scrolling: 55.8% of normal output, without the controller rewrites 46.5%, 4 commits, median time to first fix 3.8 s, fixed 2 of 2. Preview line read "South bridge queue now 4", equal to the HUD.
+Round played: Start chaos round from the start panel; Close Central bridge · 3 min at tick 2495; typed "close the south bridge for one minute" at tick 2785. End card: "You destroyed 19 shipments. The rewrites won back 6 of the 25 shipments your attack would have cost." Unchanged controller 18, with rewrites 24, normal 43. First rewrite after 4.3 s. 3 rewrites, all written by the model. Banner, Rewrites list, three-line chart and the start panel all worked. No console errors.
 
-V1. Rollout watchdog counts waiting time, not running time.
-- Evidence: `tests/search-loop.test.ts` "continues with mutation candidates when the provider always rejects" failed once in a full `npm run check` and in 2 of 3 runs with two busy loops beside it on a 2-core machine: `expected 'no_improvement' to be 'committed'`. It passes on an idle machine. A search result must not depend on machine load.
-- Cause in `NodeRolloutHost`: every evaluation starts a new worker with `--import tsx` and the 3,000 ms timer starts when the worker is created, so worker start-up is counted.
-- Same pattern in `WorkerRolloutHost` (the browser): one worker, every request is posted at once, each timer starts when the request is posted. Read from the code, not reproduced in a browser: a candidate that hangs makes every request queued behind it wait, and `resetWorker('timeout')` then answers all pending requests with `timeout`. One bad candidate voids the rest of its generation.
-- Fix: the timer covers running time only, and a timeout fails one request.
-  - `WorkerRolloutHost`: keep a queue in the host, post one request at a time, start the timer when it is posted. On timeout answer that request with `timeout`, terminate the worker, start a new one and continue with the queue.
-  - `NodeRolloutHost`: the worker posts `{ type: 'started' }` before it compiles the controller; the timer starts on that message. Keep a separate 20,000 ms limit for start-up.
-- Tests: (a) with the `WorkerLike` test factory, a batch of `hangs.js`, `congestion.js`, default evaluated together returns `timeout` for the first and real summaries for the other two; (b) a fake worker that delays its first answer by 4,000 ms because of start-up, not because of the controller, does not time out in `NodeRolloutHost`; (c) the test named above passes 5 times in a row with two busy loops running.
-- No change to the 3 s limit itself or to the sandbox rules.
+W1. A rewrite that follows a bridge reopening is reported as a slow answer to the player. The third rewrite came from the search started when the south bridge reopened. The list says "Rewrite 3 deployed 72.0 s after your move" and the HUD says "time to fix 72.02s".
+- Each search records what started it: a player disruption, a reopening or other scheduled world change, or "Search now".
+- Banner and list: for a player disruption keep "… s after your move". For a reopening write "Rewrite {n} deployed {x} s after the {crossing name} reopened", with x measured from that event. For "Search now" write "… s after Search now".
+- HUD "time to fix" and the end card's "First rewrite after" use player disruptions only.
+- Test: a log with one disruption and one reopening search gives the two sentences above and leaves the HUD value at the first one.
 
-Order from here:
-1. WP10 on `wp10-dispatch`, hard stop 18:00 CET, unmerged if its gate is not met. Write the measured table into `BUILD_LOG.md` either way.
-2. 18:00 CET on `master`: V1, then the results chart, then the README pass. For the chart use both suite outputs in `experiments/out` (18 Dec and 19 Dec), not only the better one.
-3. Feature freeze 20:00 CET.
+W2. Committed card in the tray: the change phrases and the model's note are clipped and drawn over the sparkline (card of `g2-model-0-0` in this round). On tray cards show the change phrases on one line with an ellipsis and drop the model's note; the note stays in the code panel. No text may overlap the sparkline at 1,280 × 720.
+
+W3. Two different live counts on one screen. Six seconds after the first disruption the HUD read "shipped 4 · unchanged factory 4 · normal 4" and the chart legend read "Normal 4 · Unchanged controller 4 · With rewrites 6". Use one selector for both: the chart's values. Test: HUD numbers equal the legend numbers for the fixture log at three ticks.
+
+W4. The Rewrites list is below the fold of the side panel at 1,280 × 720, so it is only visible after scrolling. During a round put it directly under the "Your move" heading, newest first, two entries visible, the rest scrollable inside the list.
+
+Then merge, redeploy, tell the reviewer. After that the code is frozen. Sunday is footage, the usability sheet and the submission form.
