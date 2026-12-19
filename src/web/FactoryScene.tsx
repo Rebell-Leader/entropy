@@ -24,7 +24,6 @@ import {
   itemColor,
   junctionSpecs,
   machineDisplayName,
-  machineKindColor,
   machineStatusColor,
   machineStatusWord,
   roadDashOffsets,
@@ -32,6 +31,7 @@ import {
   sceneCameraZoom,
   unitHeading,
 } from './scene-utils';
+import { machineBuilderFor } from './machine-builders';
 import { getClientScenario, getSimInterpolation, getSimState } from './sim-client';
 import { useUiStore } from './store';
 
@@ -305,6 +305,41 @@ function Roads({ scenario }: { scenario: Scenario }): React.ReactElement {
   );
 }
 
+function MachineStatusLamp({
+  status,
+  disabled,
+}: {
+  status: string;
+  disabled: boolean;
+}): React.ReactElement {
+  const color = machineStatusColor(status);
+  const intensity = status === 'running' ? 0.9 : status === 'unpowered' ? 0 : 0.55;
+  return (
+    <group position={[1.15, 0, -1.05]}>
+      <mesh position={[0, 0.95, 0]} castShadow>
+        <cylinderGeometry args={[0.035, 0.05, 1.9, 8]} />
+        <meshStandardMaterial
+          color="#64748b"
+          roughness={0.6}
+          metalness={0.4}
+          transparent={disabled}
+          opacity={disabled ? 0.5 : 1}
+        />
+      </mesh>
+      <mesh position={[0, 1.98, 0]}>
+        <sphereGeometry args={[0.14, 12, 12]} />
+        <meshStandardMaterial
+          color={color}
+          emissive={color}
+          emissiveIntensity={intensity}
+          transparent={disabled}
+          opacity={disabled ? 0.4 : 1}
+        />
+      </mesh>
+    </group>
+  );
+}
+
 function ClosedBridgeLight(): React.ReactElement {
   const materialRef = useRef<THREE.MeshStandardMaterial | null>(null);
   useFrame((state) => {
@@ -500,36 +535,18 @@ function SceneContent(): React.ReactElement {
           machine?.out ?? def.outputs.map((entry) => ({ item: entry.item, stock: 0, reserved: 0 }));
         const lightColor = machineStatusColor(status);
         const labelOffset = MACHINE_LABEL_OFFSETS[def.id] ?? [0, -1];
+        const Builder = machineBuilderFor(def);
         return (
           <group key={def.id} position={[x, 0, z]}>
-            <mesh
-              position={[0, 0.6, 0]}
-              castShadow
-              receiveShadow
+            <group
               onClick={(event) => {
                 event.stopPropagation();
                 selectEntity({ kind: 'machine', id: def.id });
               }}
             >
-              <boxGeometry args={[2, 1.2, 2]} />
-              <meshStandardMaterial
-                color={machineKindColor(def.kind)}
-                roughness={0.6}
-                metalness={0.15}
-                transparent={disabled}
-                opacity={disabled ? 0.4 : 1}
-              />
-            </mesh>
-            <mesh position={[0, 1.32, 0]}>
-              <boxGeometry args={[0.4, 0.18, 0.4]} />
-              <meshStandardMaterial
-                color={lightColor}
-                emissive={lightColor}
-                emissiveIntensity={status === 'running' ? 0.9 : status === 'unpowered' ? 0 : 0.55}
-                transparent={disabled}
-                opacity={disabled ? 0.4 : 1}
-              />
-            </mesh>
+              <Builder def={def} status={status} enabled={!disabled} />
+            </group>
+            <MachineStatusLamp status={status} disabled={disabled} />
             {inputs.map((buffer, bufferIndex) => {
               const ratio = Math.min(1, buffer.stock / Math.max(1, def.bufferCap));
               const height = Math.max(0.01, ratio * 1.4);

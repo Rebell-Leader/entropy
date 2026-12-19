@@ -389,3 +389,11 @@
 - Tests: `tests/web-scene.test.ts` adds bank coverage/height, junction disc placement, and road dash spacing tests. `npm run check` green (42 files, 373 tests); `npm run build` succeeds.
 - Branch: `wp8-visual`; production deployment left on the last reviewed commit.
 - Failed: nothing failed.
+
+## 2026-12-19 13:19 CET · obi · WP8 step 3 (branch wp8-visual)
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Built: new `src/web/machine-builders.tsx` with a distinct primitive-only builder for every `MachineKind` (`MineVisual`, `SmelterVisual`, `RefineryVisual`, `MillVisual`, `AssemblyVisual`, `DockVisual`) plus `BackupMineVisual` (Mine in muted colours until enabled), exported through `MACHINE_BUILDERS`/`machineBuilderFor`/`machineBuilderKey`. `FactoryScene` renders the builder for each machine, wraps it in the machine click handler, replaces the top box lamp with `MachineStatusLamp` on a pole beside each machine using the existing status colours, and keeps buffer bars and selection wireframe.
+- Tests: new `tests/machine-builders.test.ts` checks every machine kind and backup mine has a builder, builders are distinct, backup resolves to its own builder, and every scenario machine produces an element. `npm run check` green (43 files, 374 tests); `npm run build` succeeds.
+- Branch: `wp8-visual`; production deployment left on the last reviewed commit.
+- Failed: nothing failed.
