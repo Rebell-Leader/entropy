@@ -2,10 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { splitRiverScenario } from '../src/scenarios/split-river';
 import { createWorld } from '../src/sim';
 import {
+  BANK_HEIGHT,
+  RIVER_CENTER_X,
+  RIVER_END_X,
+  RIVER_START_X,
+  bankSpecs,
   cargoColor,
   gridToWorld,
   interpolatedUnitPosition,
+  junctionSpecs,
   machineStatusColor,
+  roadDashOffsets,
   unitPositionAt,
 } from '../src/web/scene-utils';
 
@@ -73,5 +80,49 @@ describe('web 3D scene utilities (WP5 step 2)', () => {
     expect(cargoColor('plate')).not.toBe(cargoColor('module'));
     expect(machineStatusColor('running')).not.toBe(machineStatusColor('unpowered'));
     expect(machineStatusColor('disabled')).toBe('#334155');
+  });
+
+  it('builds two 0.4-high banks either side of the recessed river', () => {
+    expect(BANK_HEIGHT).toBe(0.4);
+    expect(RIVER_START_X).toBe(15);
+    expect(RIVER_END_X).toBe(16);
+    expect(RIVER_CENTER_X).toBe(15.5);
+    const banks = bankSpecs(splitRiverScenario);
+    expect(banks.map((bank) => bank.id)).toEqual(['west', 'east']);
+    expect(banks[0]!.x - banks[0]!.width / 2).toBe(0);
+    expect(banks[0]!.x + banks[0]!.width / 2).toBe(RIVER_START_X);
+    expect(banks[1]!.x - banks[1]!.width / 2).toBe(RIVER_END_X);
+    expect(banks[1]!.x + banks[1]!.width / 2).toBe(splitRiverScenario.grid.w);
+    for (const bank of banks) {
+      expect(bank.height).toBe(0.4);
+      expect(bank.depth).toBe(splitRiverScenario.grid.h);
+      expect(bank.z).toBe(splitRiverScenario.grid.h / 2);
+    }
+  });
+
+  it('places a junction disc at each non-machine node', () => {
+    const junctions = junctionSpecs(splitRiverScenario);
+    expect(junctions.map((entry) => entry.id)).toEqual([
+      'w_hub',
+      'cw',
+      'ce',
+      'sw',
+      'se',
+      'e_hub',
+    ]);
+    const cw = junctions.find((entry) => entry.id === 'cw')!;
+    expect([cw.x, cw.z]).toEqual([14, 10]);
+    expect(junctions.some((entry) => entry.id === 'mine_iron')).toBe(false);
+  });
+
+  it('spaces road centre-line dashes inside the road strip', () => {
+    const offsets = roadDashOffsets(4);
+    expect(offsets.length).toBeGreaterThan(0);
+    expect(offsets[0]).toBe(-1.5);
+    for (let i = 1; i < offsets.length; i++) {
+      expect(offsets[i]! - offsets[i - 1]!).toBeCloseTo(1, 3);
+    }
+    expect(offsets[offsets.length - 1]!).toBeLessThanOrEqual(4 / 2 - 0.25);
+    expect(roadDashOffsets(0.5)).toEqual([]);
   });
 });

@@ -381,3 +381,11 @@
 - Tests: updated `tests/web-story.test.ts` for 50° pitch and added checks for the south-west light direction, target, and shadow constants. `npm run check` green (42 files, 370 tests); `npm run build` succeeds.
 - Branch: `wp8-visual`; production deployment left on the last reviewed commit as requested.
 - Failed: nothing failed.
+
+## 2026-12-19 13:18 CET · obi · WP8 step 2 (branch wp8-visual)
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Built: `src/web/scene-utils.ts` adds river/bank constants (`RIVER_START_X` 15, `RIVER_END_X` 16, `BANK_HEIGHT` 0.4), `bankSpecs`, `junctionSpecs`-equivalent `junctionSpecs` (non-machine nodes), and `roadDashOffsets`. `src/web/FactoryScene.tsx` replaces the single ground plane with two rounded `RoundedBox` bank slabs 0.4 high at y=0 top, a recessed river bed and water surface with seven animated light bands, grid lines clipped to the banks, junction discs at all six junction nodes, raised road strips with dashed centre lines, and bridges with deck, two railings, two piers, lowered barrier arms and a pulsing red closed-bridge light.
+- Tests: `tests/web-scene.test.ts` adds bank coverage/height, junction disc placement, and road dash spacing tests. `npm run check` green (42 files, 373 tests); `npm run build` succeeds.
+- Branch: `wp8-visual`; production deployment left on the last reviewed commit.
+- Failed: nothing failed.

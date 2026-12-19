@@ -1,25 +1,33 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Html, OrbitControls } from '@react-three/drei';
+import { Html, OrbitControls, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import type { Scenario, WorldState } from '../contracts';
 import {
   BRIDGE_LABEL_OFFSET,
   MACHINE_LABEL_OFFSETS,
   MACHINE_LABEL_Y,
+  RIVER_CENTER_X,
+  RIVER_END_X,
+  RIVER_START_X,
+  RIVER_WIDTH,
+  ROAD_DASH_LENGTH,
   SCENE_LIGHT_POSITION,
   SCENE_LIGHT_TARGET,
   SCENE_SHADOW_EXTENT,
   SCENE_SHADOW_MAP_SIZE,
+  bankSpecs,
   cargoColor,
   crossingDisplayName,
   gridToWorld,
   interpolatedUnitPosition,
   itemColor,
+  junctionSpecs,
   machineDisplayName,
   machineKindColor,
   machineStatusColor,
   machineStatusWord,
+  roadDashOffsets,
   sceneCameraPosition,
   sceneCameraZoom,
   unitHeading,
@@ -171,19 +179,150 @@ function GridLines({ scenario }: { scenario: Scenario }): React.ReactElement {
   const geometry = useMemo(() => {
     const points: number[] = [];
     for (let x = 0; x <= scenario.grid.w; x++) {
+      if (x > RIVER_START_X && x < RIVER_END_X) continue;
       points.push(x, 0, 0, x, 0, scenario.grid.h);
     }
     for (let z = 0; z <= scenario.grid.h; z++) {
-      points.push(0, 0, z, scenario.grid.w, 0, z);
+      points.push(0, 0, z, RIVER_START_X, 0, z);
+      points.push(RIVER_END_X, 0, z, scenario.grid.w, 0, z);
     }
     const buffer = new THREE.BufferGeometry();
     buffer.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
     return buffer;
   }, [scenario]);
   return (
-    <lineSegments geometry={geometry} position={[0, 0.005, 0]}>
+    <lineSegments geometry={geometry} position={[0, 0.004, 0]}>
       <lineBasicMaterial color="#2b323a" transparent opacity={0.35} />
     </lineSegments>
+  );
+}
+
+const RIVER_BAND_COUNT = 7;
+
+function River({ scenario }: { scenario: Scenario }): React.ReactElement {
+  const bandsRef = useRef<THREE.InstancedMesh | null>(null);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+
+  useFrame((state) => {
+    const mesh = bandsRef.current;
+    if (mesh === null) return;
+    const time = state.clock.elapsedTime;
+    for (let i = 0; i < RIVER_BAND_COUNT; i++) {
+      const speed = 0.32 + (i % 3) * 0.07;
+      const z = (i * (scenario.grid.h / RIVER_BAND_COUNT) + time * speed) % scenario.grid.h;
+      dummy.position.set(RIVER_CENTER_X + (i % 2 === 0 ? -0.14 : 0.16), -0.245, z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+
+  return (
+    <group>
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[RIVER_CENTER_X, -0.34, scenario.grid.h / 2]}
+        receiveShadow
+      >
+        <planeGeometry args={[RIVER_WIDTH + 0.12, scenario.grid.h]} />
+        <meshStandardMaterial color="#081f36" roughness={0.45} metalness={0.1} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[RIVER_CENTER_X, -0.27, scenario.grid.h / 2]}>
+        <planeGeometry args={[RIVER_WIDTH, scenario.grid.h]} />
+        <meshStandardMaterial
+          color="#123b63"
+          roughness={0.22}
+          metalness={0.25}
+          transparent
+          opacity={0.88}
+          emissive="#0b2a4a"
+          emissiveIntensity={0.4}
+        />
+      </mesh>
+      <instancedMesh ref={bandsRef} args={[undefined, undefined, RIVER_BAND_COUNT]} frustumCulled={false}>
+        <boxGeometry args={[0.52, 0.012, 0.22]} />
+        <meshBasicMaterial color="#7dd3fc" transparent opacity={0.34} />
+      </instancedMesh>
+    </group>
+  );
+}
+
+function Ground({ scenario }: { scenario: Scenario }): React.ReactElement {
+  const banks = useMemo(() => bankSpecs(scenario), [scenario]);
+  const junctions = useMemo(() => junctionSpecs(scenario), [scenario]);
+  return (
+    <>
+      <River scenario={scenario} />
+      {banks.map((bank) => (
+        <RoundedBox
+          key={bank.id}
+          args={[bank.width, bank.height, bank.depth]}
+          radius={0.12}
+          smoothness={2}
+          position={[bank.x, -bank.height / 2, bank.z]}
+          receiveShadow
+          castShadow
+        >
+          <meshStandardMaterial
+            color={bank.id === 'west' ? '#1d232b' : '#1b2128'}
+            roughness={0.95}
+            metalness={0.02}
+          />
+        </RoundedBox>
+      ))}
+      <GridLines scenario={scenario} />
+      {junctions.map((junction) => (
+        <mesh key={junction.id} position={[junction.x, 0.022, junction.z]} receiveShadow>
+          <cylinderGeometry args={[0.42, 0.42, 0.044, 24]} />
+          <meshStandardMaterial color="#46515e" roughness={0.85} metalness={0.08} />
+        </mesh>
+      ))}
+    </>
+  );
+}
+
+function Roads({ scenario }: { scenario: Scenario }): React.ReactElement {
+  const roads = useMemo(() => roadSpecs(scenario), [scenario]);
+  return (
+    <>
+      {roads.map((road) => (
+        <group key={road.key} position={[road.x, 0.02, road.z]} rotation={[0, road.rotation, 0]}>
+          <mesh receiveShadow castShadow>
+            <boxGeometry args={[road.length, 0.04, 0.52]} />
+            <meshStandardMaterial color="#333b44" roughness={0.9} />
+          </mesh>
+          {roadDashOffsets(road.length).map((x, index) => (
+            <mesh key={`dash-${index}`} position={[x, 0.027, 0]}>
+              <boxGeometry args={[ROAD_DASH_LENGTH, 0.012, 0.07]} />
+              <meshStandardMaterial color="#a8b3c1" roughness={0.8} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+    </>
+  );
+}
+
+function ClosedBridgeLight(): React.ReactElement {
+  const materialRef = useRef<THREE.MeshStandardMaterial | null>(null);
+  useFrame((state) => {
+    const material = materialRef.current;
+    if (material === null) return;
+    const pulse = 0.55 + 0.45 * Math.sin(state.clock.elapsedTime * 4.5);
+    material.emissiveIntensity = 0.8 + pulse * 1.4;
+  });
+  return (
+    <mesh position={[0, 0.48, 0]}>
+      <sphereGeometry args={[0.12, 12, 12]} />
+      <meshStandardMaterial
+        ref={materialRef}
+        color="#ef4444"
+        emissive="#ef4444"
+        emissiveIntensity={1.2}
+      />
+    </mesh>
   );
 }
 
@@ -243,33 +382,13 @@ function SceneContent(): React.ReactElement {
   const scenario = getClientScenario();
   const state = getSimState();
   const isDay = state === null ? true : tick % scenario.day.lengthTicks < scenario.day.lightTicks;
-  const roads = useMemo(() => roadSpecs(scenario), [scenario]);
   const bridges = useMemo(() => bridgeSpecs(scenario), [scenario]);
 
   return (
     <group>
       <SceneLighting isDay={isDay} />
-
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[16, -0.02, 12]} receiveShadow>
-        <planeGeometry args={[scenario.grid.w, scenario.grid.h]} />
-        <meshStandardMaterial color="#1b1f24" roughness={0.95} />
-      </mesh>
-      <GridLines scenario={scenario} />
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[15.5, 0.01, 12]}>
-        <planeGeometry args={[1, scenario.grid.h]} />
-        <meshStandardMaterial color="#1d4ed8" roughness={0.35} metalness={0.15} />
-      </mesh>
-
-      {roads.map((road) => (
-        <mesh
-          key={road.key}
-          position={[road.x, 0.025, road.z]}
-          rotation={[0, road.rotation, 0]}
-        >
-          <boxGeometry args={[road.length, 0.04, 0.5]} />
-          <meshStandardMaterial color="#3a4149" roughness={0.9} />
-        </mesh>
-      ))}
+      <Ground scenario={scenario} />
+      <Roads scenario={scenario} />
 
       {scenario.belts.map((belt, index) => {
         const transform = linkTransform(scenario, belt.from, belt.to);
@@ -304,6 +423,12 @@ function SceneContent(): React.ReactElement {
             position={[bridge.x, 0.1, bridge.z]}
             rotation={[0, bridge.rotation, 0]}
           >
+            {[-0.42, 0.42].map((x) => (
+              <mesh key={`pier-${x}`} position={[x, -0.28, 0]} castShadow receiveShadow>
+                <boxGeometry args={[0.28, 0.56, 0.86]} />
+                <meshStandardMaterial color="#4a5562" roughness={0.9} />
+              </mesh>
+            ))}
             <mesh
               castShadow
               receiveShadow
@@ -312,7 +437,7 @@ function SceneContent(): React.ReactElement {
                 selectEntity({ kind: 'crossing', id: bridge.id });
               }}
             >
-              <boxGeometry args={[bridge.length, 0.08, 0.7]} />
+              <boxGeometry args={[bridge.length, 0.1, 0.78]} />
               <meshStandardMaterial
                 color={open ? '#9aa3ad' : '#ef4444'}
                 emissive={open ? '#000000' : '#7f1d1d'}
@@ -320,21 +445,26 @@ function SceneContent(): React.ReactElement {
                 roughness={0.65}
               />
             </mesh>
+            {[-0.35, 0.35].map((z) => (
+              <mesh key={`rail-${z}`} position={[0, 0.14, z]} castShadow>
+                <boxGeometry args={[bridge.length, 0.14, 0.07]} />
+                <meshStandardMaterial color="#cbd5e1" roughness={0.5} metalness={0.4} />
+              </mesh>
+            ))}
             {!open ? (
               <>
-                <mesh position={[bridge.length / 2 - 0.15, 0.38, 0]} castShadow>
-                  <boxGeometry args={[0.25, 0.9, 1.0]} />
-                  <meshStandardMaterial color="#b91c1c" />
-                </mesh>
-                <mesh position={[-bridge.length / 2 + 0.15, 0.38, 0]} castShadow>
-                  <boxGeometry args={[0.25, 0.9, 1.0]} />
-                  <meshStandardMaterial color="#b91c1c" />
-                </mesh>
+                {[-bridge.length / 2 + 0.3, bridge.length / 2 - 0.3].map((x) => (
+                  <mesh key={`arm-${x}`} position={[x, 0.17, 0]} castShadow>
+                    <boxGeometry args={[0.12, 0.12, 0.86]} />
+                    <meshStandardMaterial color="#dc2626" roughness={0.6} />
+                  </mesh>
+                ))}
+                <ClosedBridgeLight />
               </>
             ) : null}
             {selected ? (
-              <mesh position={[0, 0.08, 0]}>
-                <boxGeometry args={[bridge.length + 0.2, 0.12, 0.86]} />
+              <mesh position={[0, 0.12, 0]}>
+                <boxGeometry args={[bridge.length + 0.2, 0.14, 0.9]} />
                 <meshBasicMaterial color="#fbbf24" wireframe />
               </mesh>
             ) : null}

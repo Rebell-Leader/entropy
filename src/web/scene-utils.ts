@@ -58,6 +58,69 @@ export const SCENE_LIGHT_POSITION: [number, number, number] = [2, 32, 42];
 export const SCENE_LIGHT_TARGET: [number, number, number] = [16, 0, 12];
 export const SCENE_SHADOW_MAP_SIZE = 2048;
 export const SCENE_SHADOW_EXTENT = 22;
+export const RIVER_START_X = 15;
+export const RIVER_END_X = 16;
+export const RIVER_CENTER_X = (RIVER_START_X + RIVER_END_X) / 2;
+export const RIVER_WIDTH = RIVER_END_X - RIVER_START_X;
+export const BANK_HEIGHT = 0.4;
+export const ROAD_DASH_SPACING = 1;
+export const ROAD_DASH_LENGTH = 0.45;
+
+export interface BankSpec {
+  id: 'west' | 'east';
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  height: number;
+}
+
+export function bankSpecs(scenario: Scenario): BankSpec[] {
+  const depth = scenario.grid.h;
+  const westWidth = RIVER_START_X;
+  const eastWidth = scenario.grid.w - RIVER_END_X;
+  return [
+    { id: 'west', x: westWidth / 2, z: depth / 2, width: westWidth, depth, height: BANK_HEIGHT },
+    {
+      id: 'east',
+      x: RIVER_END_X + eastWidth / 2,
+      z: depth / 2,
+      width: eastWidth,
+      depth,
+      height: BANK_HEIGHT,
+    },
+  ];
+}
+
+export interface JunctionSpec {
+  id: string;
+  x: number;
+  z: number;
+}
+
+export function junctionSpecs(scenario: Scenario): JunctionSpec[] {
+  const machineNodes = new Set<string>();
+  for (let i = 0; i < scenario.machines.length; i++) {
+    machineNodes.add(scenario.machines[i]!.node);
+  }
+  const out: JunctionSpec[] = [];
+  for (let i = 0; i < scenario.nodes.length; i++) {
+    const node = scenario.nodes[i]!;
+    if (machineNodes.has(node.id)) continue;
+    const [x, z] = gridToWorld(scenario, node.x, node.y);
+    out.push({ id: node.id, x, z });
+  }
+  return out;
+}
+
+export function roadDashOffsets(length: number): number[] {
+  const offsets: number[] = [];
+  if (length < 1) return offsets;
+  const first = -length / 2 + 0.5;
+  const last = length / 2 - 0.25;
+  for (let x = first; x <= last; x += ROAD_DASH_SPACING) offsets.push(Number(x.toFixed(3)));
+  return offsets;
+}
 
 export const ITEM_ORDER: Item[] = [
   'iron_ore',
