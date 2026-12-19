@@ -63,13 +63,7 @@ function ChimneySmoke({ running }: { running: boolean }): React.ReactElement {
       visible={running}
     >
       <sphereGeometry args={[1, 8, 8]} />
-      <meshBasicMaterial
-        color="#ffffff"
-        vertexColors
-        transparent
-        opacity={0.38}
-        depthWrite={false}
-      />
+      <meshBasicMaterial color="#ffffff" transparent opacity={0.38} depthWrite={false} />
     </instancedMesh>
   );
 }

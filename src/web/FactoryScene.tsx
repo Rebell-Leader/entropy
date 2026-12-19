@@ -25,6 +25,7 @@ import {
   interpolatedUnitPosition,
   itemColor,
   junctionSpecs,
+  localToWorldXZ,
   machineDisplayName,
   machineStatusColor,
   machineStatusWord,
@@ -646,61 +647,127 @@ function SceneContent(): React.ReactElement {
         );
       })}
 
-      <Haulers />
+      <Haulers isDay={isDay} />
       <ExportBursts />
     </group>
   );
 }
 
-const Haulers = memo(function Haulers(): React.ReactElement {
+const Haulers = memo(function Haulers({ isDay }: { isDay: boolean }): React.ReactElement {
   const bodyRef = useRef<THREE.InstancedMesh | null>(null);
+  const wheelRef = useRef<THREE.InstancedMesh | null>(null);
   const cargoRef = useRef<THREE.InstancedMesh | null>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const color = useMemo(() => new THREE.Color(), []);
 
   useFrame(() => {
     const bodyMesh = bodyRef.current;
+    const wheelMesh = wheelRef.current;
     const cargoMesh = cargoRef.current;
-    if (bodyMesh === null || cargoMesh === null) return;
+    if (bodyMesh === null || wheelMesh === null || cargoMesh === null) return;
     const scenario = getClientScenario();
     const { previous, latest, alpha } = getSimInterpolation();
     if (latest === null) {
       bodyMesh.count = 0;
+      wheelMesh.count = 0;
       cargoMesh.count = 0;
       return;
     }
     const count = Math.min(latest.units.length, MAX_HAULERS);
-    bodyMesh.count = count;
-    cargoMesh.count = count;
+    bodyMesh.count = count * 2;
+    wheelMesh.count = count * 2;
+    cargoMesh.count = count * 3;
+    const setPart = (
+      mesh: THREE.InstancedMesh,
+      index: number,
+      x: number,
+      z: number,
+      heading: number,
+      localX: number,
+      y: number,
+      localZ: number,
+      sx: number,
+      sy: number,
+      sz: number,
+    ): void => {
+      const world = localToWorldXZ(x, z, heading, localX, localZ);
+      dummy.position.set(world.x, y, world.z);
+      dummy.rotation.set(0, heading, 0);
+      dummy.scale.set(sx, sy, sz);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(index, dummy.matrix);
+    };
     for (let i = 0; i < count; i++) {
       const unit = latest.units[i]!;
       const position = interpolatedUnitPosition(scenario, previous, latest, unit, alpha);
       const heading = unitHeading(scenario, latest, unit);
-      dummy.position.set(position.x, 0.3, position.z);
-      dummy.rotation.set(0, heading, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      bodyMesh.setMatrixAt(i, dummy.matrix);
+      const bodyIndex = i * 2;
+      setPart(bodyMesh, bodyIndex, position.x, position.z, heading, 0, 0.38, 0, 0.85, 0.42, 1.35);
+      color.set('#e2e8f0');
+      bodyMesh.setColorAt(bodyIndex, color);
+      setPart(bodyMesh, bodyIndex + 1, position.x, position.z, heading, 0, 0.68, 0.34, 0.62, 0.3, 0.5);
+      color.set('#334155');
+      bodyMesh.setColorAt(bodyIndex + 1, color);
 
+      const wheelIndex = i * 2;
+      setPart(wheelMesh, wheelIndex, position.x, position.z, heading, -0.46, 0.17, 0, 0.18, 0.34, 1.12);
+      setPart(wheelMesh, wheelIndex + 1, position.x, position.z, heading, 0.46, 0.17, 0, 0.18, 0.34, 1.12);
+
+      const cargoIndex = i * 3;
       if (unit.cargo !== null) {
-        dummy.position.set(position.x, 0.85, position.z);
-        dummy.rotation.set(0, heading, 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        cargoMesh.setMatrixAt(i, dummy.matrix);
+        setPart(
+          cargoMesh,
+          cargoIndex,
+          position.x,
+          position.z,
+          heading,
+          0,
+          0.82,
+          -0.12,
+          0.62,
+          0.44,
+          0.62,
+        );
         color.set(itemColor(unit.cargo.item));
-        cargoMesh.setColorAt(i, color);
       } else {
-        dummy.position.set(position.x, 0.85, position.z);
-        dummy.rotation.set(0, heading, 0);
-        dummy.scale.set(0, 0, 0);
-        dummy.updateMatrix();
-        cargoMesh.setMatrixAt(i, dummy.matrix);
+        setPart(cargoMesh, cargoIndex, position.x, position.z, heading, 0, 0.82, -0.12, 0, 0, 0);
         color.set(cargoColor(null));
-        cargoMesh.setColorAt(i, color);
       }
+      cargoMesh.setColorAt(cargoIndex, color);
+      const headlightScale = isDay ? 0 : 1;
+      setPart(
+        cargoMesh,
+        cargoIndex + 1,
+        position.x,
+        position.z,
+        heading,
+        -0.27,
+        0.42,
+        0.69,
+        0.14 * headlightScale,
+        0.1 * headlightScale,
+        0.08 * headlightScale,
+      );
+      color.set('#fef08a');
+      cargoMesh.setColorAt(cargoIndex + 1, color);
+      setPart(
+        cargoMesh,
+        cargoIndex + 2,
+        position.x,
+        position.z,
+        heading,
+        0.27,
+        0.42,
+        0.69,
+        0.14 * headlightScale,
+        0.1 * headlightScale,
+        0.08 * headlightScale,
+      );
+      cargoMesh.setColorAt(cargoIndex + 2, color);
     }
     bodyMesh.instanceMatrix.needsUpdate = true;
+    if (bodyMesh.instanceColor !== null) bodyMesh.instanceColor.needsUpdate = true;
+    wheelMesh.instanceMatrix.needsUpdate = true;
     cargoMesh.instanceMatrix.needsUpdate = true;
     if (cargoMesh.instanceColor !== null) cargoMesh.instanceColor.needsUpdate = true;
   });
@@ -709,22 +776,31 @@ const Haulers = memo(function Haulers(): React.ReactElement {
     <>
       <instancedMesh
         ref={bodyRef}
-        args={[undefined, undefined, MAX_HAULERS]}
+        args={[undefined, undefined, MAX_HAULERS * 2]}
         frustumCulled={false}
         castShadow
         receiveShadow
       >
-        <boxGeometry args={[1.0, 0.6, 1.3]} />
-        <meshStandardMaterial color="#f8fafc" roughness={0.35} metalness={0.1} />
+        <boxGeometry args={[1, 1, 1]} />
+        <meshStandardMaterial roughness={0.4} metalness={0.15} />
       </instancedMesh>
       <instancedMesh
-        ref={cargoRef}
-        args={[undefined, undefined, MAX_HAULERS]}
+        ref={wheelRef}
+        args={[undefined, undefined, MAX_HAULERS * 2]}
         frustumCulled={false}
         castShadow
       >
-        <boxGeometry args={[0.75, 0.5, 0.75]} />
-        <meshStandardMaterial vertexColors roughness={0.4} metalness={0.1} />
+        <boxGeometry args={[1, 1, 1]} />
+        <meshStandardMaterial color="#111827" roughness={0.85} />
+      </instancedMesh>
+      <instancedMesh
+        ref={cargoRef}
+        args={[undefined, undefined, MAX_HAULERS * 3]}
+        frustumCulled={false}
+        castShadow
+      >
+        <boxGeometry args={[1, 1, 1]} />
+        <meshBasicMaterial />
       </instancedMesh>
     </>
   );

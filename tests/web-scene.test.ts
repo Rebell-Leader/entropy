@@ -14,6 +14,7 @@ import {
   gridToWorld,
   interpolatedUnitPosition,
   junctionSpecs,
+  localToWorldXZ,
   machineStatusColor,
   roadDashOffsets,
   unitPositionAt,
@@ -150,5 +151,17 @@ describe('web 3D scene utilities (WP5 step 2)', () => {
     expect(dockDropState(2.5).scale).toBeCloseTo(0.5, 6);
     expect(dockDropState(3).visible).toBe(false);
     expect(dockDropState(4).visible).toBe(false);
+  });
+
+  it('rotates hauler part offsets to face the direction of travel', () => {
+    const forward = localToWorldXZ(10, 10, 0, 0, 0.5);
+    expect(forward.x).toBeCloseTo(10, 6);
+    expect(forward.z).toBeCloseTo(10.5, 6);
+    const east = localToWorldXZ(10, 10, Math.PI / 2, 0, 0.5);
+    expect(east.x).toBeCloseTo(10.5, 6);
+    expect(east.z).toBeCloseTo(10, 6);
+    const leftWheel = localToWorldXZ(10, 10, 0, -0.46, 0);
+    expect(leftWheel.x).toBeCloseTo(9.54, 6);
+    expect(leftWheel.z).toBeCloseTo(10, 6);
   });
 });

@@ -405,3 +405,11 @@
 - Tests: `tests/web-scene.test.ts` adds belt rate/looping and dock drop/shrink checks; `tests/machine-builders.test.ts` keeps builder coverage. `npm run check` green (43 files, 376 tests); `npm run build` succeeds.
 - Branch: `wp8-visual`; production deployment left on the last reviewed commit.
 - Failed: first test run failed because the test invoked a builder containing hooks directly (`Invalid hook call`); fixed the test to verify builder registration without calling hooks.
+
+## 2026-12-19 13:22 CET · obi · WP8 step 5 (branch wp8-visual)
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Built: `src/web/FactoryScene.tsx` replaces the two-box hauler with three `InstancedMesh`es: body+cab (per-instance body/cab boxes with colours), two side wheel bars, and cargo crate + two headlight instances. Parts are rotated by heading via new `localToWorldXZ` in `src/web/scene-utils.ts`; cargo uses the item colour; headlights are visible only when `isDay` is false. `SceneContent` passes `isDay` to `Haulers`.
+- Tests: `tests/web-scene.test.ts` adds heading/offset rotation tests. `npm run check` green (43 files, 377 tests); `npm run build` succeeds.
+- Branch: `wp8-visual`; production deployment left on the last reviewed commit.
+- Failed/fixed: removed `vertexColors` from instanced materials using `instanceColor` after checking three.js shader defines, avoiding a missing geometry colour attribute.

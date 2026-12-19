@@ -445,6 +445,21 @@ export function interpolatedUnitPosition(
   };
 }
 
+export function localToWorldXZ(
+  x: number,
+  z: number,
+  heading: number,
+  localX: number,
+  localZ: number,
+): { x: number; z: number } {
+  const cos = Math.cos(heading);
+  const sin = Math.sin(heading);
+  return {
+    x: x + localX * cos + localZ * sin,
+    z: z - localX * sin + localZ * cos,
+  };
+}
+
 export function unitHeading(
   scenario: Scenario,
   state: WorldState,
