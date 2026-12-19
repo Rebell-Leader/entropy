@@ -160,7 +160,7 @@ export function CandidateTray(): React.ReactElement {
                     </span>
                   ) : (
                     <span>
-                      forecast <strong>{forecastLabel}</strong>{' '}
+                      4-min forecast <strong>{forecastLabel}</strong>{' '}
                       <span className="tag">forecast</span>
                     </span>
                   )}

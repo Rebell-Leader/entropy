@@ -518,3 +518,12 @@
 - `NodeRolloutHost`: worker posts `{ type: 'started' }` before compiling; the 3 s running timer starts on that message and a separate 20,000 ms startup limit covers worker start-up.
 - Tests: WorkerRolloutHost batch of `hangs.js`, `congestion.js` and default policy returns timeout for the first and real summaries for the other two; NodeRolloutHost fake worker with 4,000 ms start-up completes under the default 3 s running limit. Existing "continues with mutation candidates when the provider always rejects" passed 5 of 5 runs with two busy-loop processes beside it. `npm run check` green (46 files, 407 tests).
 - Failed: first WorkerRolloutHost batch test used the branch's `CompiledController` compile shape; master's `evaluateRolloutCore` compile callback returns `Decide`, fixed the test.
+
+## 2026-12-19 16:30 CET · obi · WP11 task 2 challenge first
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Added `StartPanel` shown on first load and after Reset factory, centred over the scene with the exact challenge copy, large orange "Start chaos round", "Free play", and the open-model note. Starting a round closes it; Free play closes it; Reset reopens it.
+- Side panel heading now reads "Your move · N disruptions left" during a round and "Pick something to disrupt" in free play.
+- Footer reduced to six controls: Run/Pause, speed select, primary "Chaos round", "Search now", one 3D/2D toggle, and "More"; More holds Low detail, Download log, Replay log, Reset factory. Round HUD hides the 4-min forecast and policy items while a round runs; candidate cards say "4-min forecast"; HUD/chart labels say shipments.
+- Verified in Chromium at 1280×720: panel 560×285 with no scrolling, one click starts a running round, More → Reset reopens the panel, one click Free play closes it, footer has 6 direct controls. `npm run check` green (47 files, 410 tests); `npm run build` succeeds.
+- Failed: nothing failed.

@@ -51,9 +51,9 @@ export function LiveChart(): React.ReactElement {
   const nowX = xFor(tick);
 
   return (
-    <section className="live-chart" aria-label="Live exports per minute chart">
+    <section className="live-chart" aria-label="Live shipments per minute chart">
       <div className="live-chart-header">
-        <strong>exports / min</strong>
+        <strong>shipments / min</strong>
         <span>last 6 min + 4 min forecast · rolling 60 s</span>
         <span className="live-chart-current">
           live rolling{' '}

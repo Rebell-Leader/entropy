@@ -8,6 +8,7 @@ import { DebugCanvas } from './DebugCanvas';
 import { FactoryScene } from './FactoryScene';
 import { LiveChart } from './LiveChart';
 import { RoundCard } from './RoundCard';
+import { StartPanel, sidePanelHeading } from './StartPanel';
 import { formatExportsPerMinute } from './live-chart';
 import { requestCommand } from './command-client';
 import {
@@ -67,6 +68,8 @@ export function App(): React.ReactElement {
   const [commandBusy, setCommandBusy] = useState(false);
   const [commandClarify, setCommandClarify] = useState<string | null>(null);
   const [commandOptions, setCommandOptions] = useState<PlayerCommand[]>([]);
+  const [startPanelOpen, setStartPanelOpen] = useState(true);
+  const [moreOpen, setMoreOpen] = useState(false);
   const finishingRoundRef = useRef(false);
   const tick = useUiStore((state) => state.tick);
   const speed = useUiStore((state) => state.speed);
@@ -83,7 +86,6 @@ export function App(): React.ReactElement {
   const runLogCount = useUiStore((state) => state.runLogCount);
   const replayStatus = useUiStore((state) => state.replayStatus);
   const replayMessage = useUiStore((state) => state.replayMessage);
-  const lastCommandAt = useUiStore((state) => state.lastCommandAt);
   const roundStatus = useUiStore((state) => state.roundStatus);
   const roundStartTick = useUiStore((state) => state.roundStartTick);
   const roundEndTick = useUiStore((state) => state.roundEndTick);
@@ -105,7 +107,8 @@ export function App(): React.ReactElement {
   const southQueue =
     state === null ? 0 : crossingQueueCount(scenario, state, 'bridge_south');
   const roundActive = roundStatus === 'active';
-  const roundLocked = roundStatus === 'active' || roundStatus === 'preparing';
+  const roundRunning = roundStatus === 'active' || roundStatus === 'preparing';
+  const roundLocked = roundRunning;
   const interventionsLeft = roundInterventionsLeft(roundInterventions.length);
   const interventionsExhausted = roundActive && interventionsLeft <= 0;
   const roundSeconds =
@@ -323,13 +326,17 @@ export function App(): React.ReactElement {
 
   async function handleReset(): Promise<void> {
     finishingRoundRef.current = false;
+    setMoreOpen(false);
     disposeSearchClient();
     await resetClientSim();
     useUiStore.getState().setMessage(null);
+    setStartPanelOpen(true);
   }
 
   async function handleStartRound(): Promise<void> {
     if (useUiStore.getState().roundStatus === 'preparing') return;
+    setStartPanelOpen(false);
+    setMoreOpen(false);
     finishingRoundRef.current = false;
     disposeSearchClient();
     useUiStore.getState().setSpeed(0);
@@ -372,10 +379,10 @@ export function App(): React.ReactElement {
           tick <strong>{tick}</strong> <span className="tag">live</span>
         </div>
         <div className="metric">
-          exports <strong>{state?.exports ?? 0}</strong> <span className="tag">live</span>
+          shipments <strong>{state?.exports ?? 0}</strong> <span className="tag">live</span>
         </div>
         <div className="metric">
-          exports/min{' '}
+          shipments/min{' '}
           <strong>
             {liveExportsPerMinute === null
               ? '…'
@@ -396,25 +403,27 @@ export function App(): React.ReactElement {
         <div className="metric">
           South bridge queue <strong>{southQueue}</strong> <span className="tag">live</span>
         </div>
-        {commitForecast !== null ? (
-          commitForecast.actualExports !== null ? (
-            <div className="metric">
-              actual <strong>{commitForecast.actualExports}</strong>/{commitForecast.horizon}{' '}
-              <span className="tag">live</span>
-            </div>
+        {!roundRunning ? (
+          commitForecast !== null ? (
+            commitForecast.actualExports !== null ? (
+              <div className="metric">
+                actual <strong>{commitForecast.actualExports}</strong>/{commitForecast.horizon}{' '}
+                <span className="tag">live</span>
+              </div>
+            ) : (
+              <div className="metric">
+                next 4 min forecast{' '}
+                <strong>{commitForecast.forecastExports}</strong>/{commitForecast.horizon}{' '}
+                <span className="tag">forecast</span>
+              </div>
+            )
           ) : (
             <div className="metric">
-              next 4 min forecast{' '}
-              <strong>{commitForecast.forecastExports}</strong>/{commitForecast.horizon}{' '}
+              next 4 min forecast <strong>{forecast ?? '…'}</strong>/{FORECAST_HORIZON}{' '}
               <span className="tag">forecast</span>
             </div>
           )
-        ) : (
-          <div className="metric">
-            next 4 min forecast <strong>{forecast ?? '…'}</strong>/{FORECAST_HORIZON}{' '}
-            <span className="tag">forecast</span>
-          </div>
-        )}
+        ) : null}
         <div className="metric">
           time to fix{' '}
           <strong>{timeToFixSeconds === null ? '—' : `${timeToFixSeconds.toFixed(2)}s`}</strong>{' '}
@@ -436,17 +445,19 @@ export function App(): React.ReactElement {
           </div>
         ) : null}
         <div className="metric">{isDay ? 'day' : 'night'}</div>
-        <div className="metric">
-          policy <strong>{state?.settings.routing ?? 'shortest'}</strong>
-        </div>
+        {!roundRunning ? (
+          <div className="metric">
+            policy <strong>{state?.settings.routing ?? 'shortest'}</strong>
+          </div>
+        ) : null}
         {modelUnavailable ? <div className="badge badge-model">model unavailable</div> : null}
         <div className="badge">{providerLabel}</div>
       </header>
       <main className={`stage ${codeOpen ? '' : 'code-collapsed'}`}>
         <aside className="intervention-panel">
-          {lastCommandAt === null ? (
-            <div className="first-visit">Pick something to disrupt</div>
-          ) : null}
+          <div className="first-visit">
+            {sidePanelHeading(roundActive, interventionsLeft)}
+          </div>
           <div className="panel-title">
             Selected {selectedEntity.kind} ·{' '}
             <strong>{entityDisplayName(selectedEntity.kind, selectedEntity.id)}</strong>
@@ -547,6 +558,12 @@ export function App(): React.ReactElement {
         <div className="canvas-column">
           {view === 'scene' ? <FactoryScene /> : <DebugCanvas />}
           <CommitBanner />
+          {startPanelOpen ? (
+            <StartPanel
+              onStartRound={() => void handleStartRound()}
+              onFreePlay={() => setStartPanelOpen(false)}
+            />
+          ) : null}
           <div className="item-legend">
             {ITEM_ORDER.map((item) => (
               <span key={item} className="legend-item">
@@ -569,17 +586,27 @@ export function App(): React.ReactElement {
         >
           {speed === 0 ? 'Run' : 'Pause'}
         </button>
-        {([1, 2, 4] as SimSpeed[]).map((value) => (
-          <button
-            key={value}
-            type="button"
-            className={speed === value ? 'active' : ''}
-            disabled={roundLocked}
-            onClick={() => setClientSpeed(value)}
-          >
-            {value}x
-          </button>
-        ))}
+        <select
+          className="speed-select"
+          aria-label="Speed"
+          value={speed === 0 ? 1 : speed}
+          disabled={roundLocked}
+          onChange={(event) => setClientSpeed(Number(event.target.value) as SimSpeed)}
+        >
+          {([1, 2, 4] as SimSpeed[]).map((value) => (
+            <option key={value} value={value}>
+              {value}x
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="primary"
+          disabled={roundStatus === 'preparing' || roundStatus === 'active'}
+          onClick={() => void handleStartRound()}
+        >
+          Chaos round
+        </button>
         <button
           type="button"
           onClick={() => {
@@ -592,42 +619,63 @@ export function App(): React.ReactElement {
         </button>
         <button
           type="button"
-          disabled={roundStatus === 'preparing' || roundStatus === 'active'}
-          onClick={() => void handleStartRound()}
+          onClick={() => setView(view === 'scene' ? 'debug' : 'scene')}
+          title="Toggle 3D scene / 2D debug"
         >
-          Chaos round
+          {view === 'scene' ? '2D debug' : '3D scene'}
         </button>
-        <button
-          type="button"
-          className={view === 'scene' ? 'active' : ''}
-          onClick={() => setView('scene')}
-        >
-          3D scene
-        </button>
-        <button
-          type="button"
-          className={view === 'debug' ? 'active' : ''}
-          onClick={() => setView('debug')}
-        >
-          2D debug
-        </button>
-        <button
-          type="button"
-          className={lowDetail ? 'active' : ''}
-          onClick={() => useUiStore.getState().setLowDetail(!lowDetail)}
-          title="Turn off shadows and chimney smoke"
-        >
-          Low detail
-        </button>
-        <button type="button" onClick={() => downloadRunLog()}>
-          Download log ({runLogCount})
-        </button>
-        <button type="button" onClick={() => void replayClientRunLog()}>
-          Replay log
-        </button>
-        <button type="button" onClick={() => void handleReset()}>
-          Reset factory
-        </button>
+        <div className="more-wrap">
+          <button
+            type="button"
+            className={moreOpen ? 'active' : ''}
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((open) => !open)}
+          >
+            More
+          </button>
+          {moreOpen ? (
+            <div className="more-menu" role="menu">
+              <button
+                type="button"
+                className={lowDetail ? 'active' : ''}
+                onClick={() => {
+                  useUiStore.getState().setLowDetail(!lowDetail);
+                  setMoreOpen(false);
+                }}
+                title="Turn off shadows and chimney smoke"
+              >
+                Low detail
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  downloadRunLog();
+                  setMoreOpen(false);
+                }}
+              >
+                Download log ({runLogCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false);
+                  void replayClientRunLog();
+                }}
+              >
+                Replay log
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false);
+                  void handleReset();
+                }}
+              >
+                Reset factory
+              </button>
+            </div>
+          ) : null}
+        </div>
         {replayMessage !== null ? (
           <span className={`replay-status replay-${replayStatus}`}>{replayMessage}</span>
         ) : null}
