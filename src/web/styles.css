@@ -1302,3 +1302,36 @@ body,
   font-size: 11px;
   line-height: 1.35;
 }
+
+
+.round-chart {
+  /* no-op */
+}
+
+.round-chart-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font-size: 10px;
+}
+
+.round-chart-legend strong {
+  color: var(--text);
+  font-size: 11px;
+}
+
+.round-legend-normal {
+  border-bottom: 2px dashed var(--text-muted);
+  padding-bottom: 1px;
+}
+
+.round-legend-unchanged {
+  border-bottom: 2px solid var(--accent-flow);
+  padding-bottom: 1px;
+}
+
+.round-legend-actual {
+  border-bottom: 2px solid var(--accent-power);
+  padding-bottom: 1px;
+}

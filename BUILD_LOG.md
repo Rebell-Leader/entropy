@@ -545,3 +545,11 @@
 - `sim-client` computes phrases from live sim `controller.change`, appends `controller.change` run-log records with `phrases`, and updates the store. The map banner shows "Rewrite N deployed X s after your move: …" for 8 s at 18 px; the side panel has a "Rewrites" list (newest first, last four, same sentence); committed cards and code view show the phrases above a small "model's note" diagnosis.
 - Tests: unit tests for every phrase rule, fallback, priority cap, store rewrite/banner state, live LocalSimHost backup_guard-style emit (before false / after true), and replay ignoring `controller.change`. Browser check at 1280×720 showed the 0.8 s banner, side list, and candidate card phrases + model's note. `npm run check` green (48 files, 420 tests).
 - Failed: nothing failed.
+
+## 2026-12-19 16:33 CET · obi · WP11 task 5 three lines during the round
+
+- Harness: OpenCode. Model: Nexus Auto (`nexus-fireworks/auto`).
+- Added `src/web/round-chart.ts` `buildRoundChartSeries` for cumulative shipments since round start: grey dashed Normal for the full round from reference windows, orange Unchanged controller up to the current tick from the task 3 counterfactual windows, cyan With rewrites from checkpoints plus the live current point.
+- `LiveChart` switches to the round chart for `active`/`ended` rounds with the three labels and current values in the legend; red disruption and green rewrite markers stay. Free play keeps the existing rolling chart.
+- Tests: fixture-log series values, live point and current-tick cutoff, and a two-disruption counterfactual test showing the orange series matches before the second disruption tick and diverges after. Browser check at 1280×720 confirmed three polylines in round mode and the free-play chart after Reset → Free play. `npm run check` green (49 files, 423 tests).
+- Failed: nothing failed.
